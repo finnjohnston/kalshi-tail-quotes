@@ -45,7 +45,23 @@ Let t₀ = release time, m_s(t) = mid-quote of strike s, and Δ_s(k) = m_s(t₀ 
 Eventual move: Δ_s^∞ = Δ_s(60) (robustness: 30 min, 120 min, end of day).
 Completion ratio: CR_s(k) = Δ_s(k) / Δ_s^∞.
 
-The hypothesis predicts CR_tail(k) < CR_center(k) at short horizons (k = 1, 2, 5, 10 min). It is rejected if they are equal or if tails are faster. Supporting checks: the half-life of each strike from the exponential adjustment model; placebo windows with no release.
+The hypothesis predicts CR_tail(k) < CR_center(k) at short horizons (k = 1, 2, 5, 10 min). It is rejected if they are equal or if tails are faster.
+
+**Main estimator (regression-based completion, no minimum-move cutoff).** Per-strike ratios need |Δ^∞| ≥ 2¢, which leaves only 26 moving tail strikes in the CPI sample. Instead, pool all in-sample strikes and estimate, separately for each horizon k:
+
+  Δ_{s,e}(k) = β(k)·Δ_{s,e}^∞ + γ(k)·(|d_{s,e}|·Δ_{s,e}^∞) + meeting-rank interactions + ε
+
+β(k) is the share of the eventual move completed by minute k for a strike at the center; γ(k) says how that share changes per 25-bp step of distance |d| from the implied mean (§9). **H predicts γ(k) < 0** at short horizons. Strikes that barely move carry almost no leverage, so nothing is thrown away and no cutoff is chosen. Fitted by WLS with the inverse-variance quote weights below; SEs clustered by release. The central/tail split is used for the chart (β(k) estimated per group).
+
+**Robustness:** per-strike CR_{s,e}(k) = Δ(k)/Δ^∞ for strikes with |Δ^∞| ≥ 2¢, regressed on |d|. Supporting checks: the half-life of each strike from the exponential adjustment model; placebo windows with no release.
+
+### Quote quality: weight by precision, not a hard spread cutoff
+The mid is only as precise as the spread around it. If the true price lies anywhere in [bid, ask] with equal likelihood, the mid's error is uniform with variance (ask − bid)² / 12. So:
+- **Main test:** weighted least squares with inverse-variance weights, w ∝ 12 / spread², propagated to each completion ratio (its variance combines the variances of m(t₀ + k), m(t₀ − 5) and Δ^∞). Tight quotes count a lot; blown-out quotes (e.g., 58¢/89¢ when market makers pull back) count almost nothing, with no arbitrary threshold. With known unequal error variances, inverse-variance WLS is the best linear unbiased estimator (Gauss–Markov).
+- **Always dropped:** one-sided quotes (no bid or no ask). The true price isn't bounded on one side, so the variance formula doesn't apply.
+- **Why not a cutoff:** principled cutoffs disagree wildly on this data. Tukey's fences give 14.5¢ (Q3 + 1.5·IQR) and 22¢ (Q3 + 3·IQR); an error budget of 1¢ SD gives 3.5¢. In-range spreads: median 4¢, 90th percentile 13¢, 95th percentile 29¢.
+- **Robustness:** (a) unweighted with a hard cutoff at 14.5¢, (b) at 22¢, (c) unweighted with no spread filter; plus a **sensitivity plot** of the main estimate against the cutoff from 5¢ to 50¢. A flat line shows the result doesn't depend on the choice.
+- **Caveat:** "the true price lies in [bid, ask]" can fail when quotes are old rather than wide (stale but tight). That case is handled by the stale-quote check (only strikes whose quotes changed around the release).
 
 ## 5. Supporting tests = the three contributions
 These matter only if the main test finds a delay. Each answers one follow-up question.
@@ -74,6 +90,7 @@ These matter only if the main test finds a delay. Each answers one follow-up que
 - **Statistics:**
   - Event-study averages with confidence bands.
   - F-tests on lag blocks.
+  - Weighted least squares with inverse-variance weights (mid error variance = spread²/12, the variance of a uniform distribution).
   - Standard errors clustered by release.
   - Block bootstrap.
   - Multiple-testing control (Holm).
@@ -87,7 +104,7 @@ These matter only if the main test finds a delay. Each answers one follow-up que
 |---|---|
 | **Stale quotes:** candles exist only on change; thin strikes "lag" because nobody touches the book | Forward-fill and record staleness; separate "quote didn't update" from "quote updated partially"; use quote midpoints, not trades; placebo windows |
 | Prices at the 1¢ / 99¢ boundary can't move | Restrict to strikes with mid in [3¢, 97¢]; define "tail" by distance from the mode, not by price; logit robustness |
-| Quotes pulled or widened around 8:30 / 14:00 (seen in the test pull) | Start the window once both sides are quoted again; check robustness to start time |
+| Quotes pulled or widened around 8:30 / 14:00 (seen in the test pull and the full data: wide-spread minutes double from 6% to 12% in the first 10 minutes) | Inverse-variance weights (spread²/12) so wide quotes carry little weight; drop one-sided quotes; spread-cutoff sensitivity plot; check robustness to start time |
 | One release hits several meeting markets; releases cluster | Cluster SEs by release; bootstrap by release |
 | Only about 250 releases; only 2–4 liquid strikes | Pool across meetings; focus on center vs. tail contrasts; report power |
 | Eventual price (60 min) is itself noisy or wrong | Several horizons; robustness to end of day |
@@ -105,7 +122,7 @@ These matter only if the main test finds a delay. Each answers one follow-up que
 | FOMC statement days | Separate sub-analysis | **Dropped** (one sentence in "future work") |
 | Data | Candles + trades | **1-minute candles only** (quotes) |
 | Windows | Many horizons | Fixed: pre-window −30 to −5 min; eventual move at +60; horizons k = 1, 2, 5, 10, 30 |
-| Robustness | Full battery | Only these: placebo windows, reverse direction, a 30-min / 120-min eventual-move check, mid-price filter [3¢, 97¢] |
+| Robustness | Full battery | Only these: placebo windows, reverse direction, a 30-min / 120-min eventual-move check, price backstop [3¢, 97¢] / [5¢, 95¢] / [10¢, 90¢], ≥ 2 strikes per meeting, per-strike completion ratios (|Δ^∞| ≥ 2¢), alternative tail definitions (z-score, most-traded central), log-odds prices, spread cutoffs (14.5¢ / 22¢ / none) with a sensitivity plot, stale-quote check |
 | Trading | Full backtest | One pre-committed rule, asks and bids, fees, time split |
 
 **Not cut** (credibility depends on them): stale-quote handling, placebo windows, standard errors clustered by release, honest reporting of the trading result.
@@ -115,14 +132,22 @@ These matter only if the main test finds a delay. Each answers one follow-up que
   **Checkpoint (end of week 1):** count releases with at least 1 central and at least 1 usable tail strike. If fewer than about 60, add PCE and minutes, or switch to KXFEDDECISION.
 - **Week 2 — Main test.** Completion-ratio event-study plots (center vs. tail); half-life fits; placebo windows. **By the end of week 2 you know whether the hypothesis holds.**
 - **Week 3 — Supporting tests.** Forecasting regression + out-of-sample evaluation; liquidity cross-section; trading rule.
-- **Week 4 — Robustness + write-up.** The four robustness checks above; a 6–10 page paper-style report; clean repo with a README; a one-page summary for the resume / interviews.
+- **Week 4 — Robustness + write-up.** The robustness checks above; a 6–10 page paper-style report; clean repo with a README; a one-page summary for the resume / interviews.
 
 ### Minimum viable result
 Even if the effect is null, by the end of week 2 you have a publishable-style finding ("strikes reprice at the same speed; the 'noisy tails' are just noise"). Weeks 3–4 add depth, not viability.
 
 ## 9. Open decisions (recommendations; see the chat discussion of 2026-12-21)
 - **Main series:** KXFED (about 5 years, about 11 strikes, includes the 2022–23 hiking-cycle surprises, many tail strikes) as the main dataset; KXFEDDECISION (since mid-2023, 5 buckets, higher volume) as robustness.
-- **Which meeting markets:** for each release, use markets with real uncertainty — at least 3 strikes with mid in [3¢, 97¢] in the pre-window (usually the 2nd and 3rd upcoming meetings, not just the next one).
-- **Definition of "central":** the most-traded strike in the pre-window (robustness: the strike nearest the implied median).
+- **Which strikes:** a strike enters the sample if it is **two-sided (both a bid and an ask) for at least half of the pre-window** (−30 to −5 min). This targets the real problem (pinned strikes with no bid or no ask) instead of a price threshold. Backstop: pre-window mid in [3¢, 97¢]; robustness at [5¢, 95¢] and [10¢, 90¢]. Data behind this: at 3¢, 34% of strikes are one-sided before the release and only 4% move ≥ 2¢ after it; by 5–7.5¢ those are 9% and 23%.
+- **Which meetings:** at least 3 in-sample strikes, so tails are compared with centrals inside the same meeting (in practice usually the 2nd and 3rd upcoming meetings: the next meeting is often nearly decided). **Robustness: at least 2**, which brings back active next-meeting strikes (e.g., FED-24SEP-T5.00 on 2024-09-06).
+- **Minimum move:** the main (regression-based) estimator needs none. The per-strike ratio robustness check needs |Δ^∞| ≥ 2¢, which selects on the outcome; the forecasting test (no such filter) is a cross-check.
+- **Longshot floor:** deep-tail strikes often sit at about 4–6¢ even when worth close to 0 (favorite-longshot bias), so some tail prices are sticky for reasons unrelated to news. Discuss in the paper; the stale-quote check guards against reading this as a lag.
+- **Central vs. tail (no standard exists; the closest papers just drop extreme strikes):**
+  - Location of threshold strike s: the boundary between rate outcomes s and s + 25 bp, i.e. s + 12.5 bp. Distance d = (s + 12.5 bp) − E[r], with E[r] the implied mean from the pre-window (isotonic-corrected) strike ladder.
+  - **Main test: continuous** |d| (in 25-bp Fed steps) — no line to draw.
+  - **Chart split:** central if |d| < 25 bp (within one Fed step of the expected rate), tail if |d| ≥ 50 bp, middle otherwise.
+  - **Robustness:** z-score split |d| / SD[r] (< 1 central, ≥ 2 tail); "central = most-traded strike in the pre-window".
+  - Labels use pre-release information only (no look-ahead).
 - **Event set (one-month scope):** CPI + NFP only. PCE and FOMC minutes are stretch goals. FOMC statement days are dropped (future work: later meetings only, window 14:00–14:29 ET, SEP meetings flagged).
 - **Contamination:** flag same-morning releases (e.g., Thursday jobless claims, retail sales at 8:30) and drop or control for them.
