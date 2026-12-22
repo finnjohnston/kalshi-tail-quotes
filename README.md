@@ -8,7 +8,7 @@ slowly than the central strikes?
 discovery sample; jobs reports (NFP) are an untouched replication sample.
 Full spec: [`notes/05-research-spec.md`](notes/05-research-spec.md).
 
-*Status: data pipeline in progress (calendar, market map and candle fetcher done).*
+*Status: data pipeline done (calendar, market map, candle download, minute panel); analysis next.*
 
 ## Reproduce
 
@@ -17,6 +17,8 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m src.release_calendar   # → data/processed/releases.csv
 .venv/bin/python -m src.market_map         # → data/processed/markets.csv, events.csv
 .venv/bin/python -m src.pull_kalshi        # demo: Sept 6, 2024 jobs report
+.venv/bin/python -m src.bulk_pull          # → data/processed/pairs.csv, candles_1m.parquet (~20 min first run)
+.venv/bin/python -m src.clean              # → data/processed/panel.parquet
 .venv/bin/python -m pytest                 # checks (add -m "not network" to stay offline)
 ```
 
@@ -30,6 +32,8 @@ the Kalshi trade API for markets and candles. Raw responses are cached in `data/
 src/release_calendar.py  CPI/NFP release times (8:30 ET → UTC), same-morning contamination flags
 src/market_map.py        every KXFED/FED event → strike tickers, and which endpoint serves them
 src/pull_kalshi.py       1-minute candle fetcher (historical + live endpoints, cached)
+src/bulk_pull.py         candles for every (release, strike): next 3 meetings, -30 to +120 min
+src/clean.py             sparse candles → full minute grid of bid/ask/mid with quality flags
 src/http.py              throttled GET with retries
 tests/                   one test file per module
 notes/                   literature review, gap ranking, research spec
