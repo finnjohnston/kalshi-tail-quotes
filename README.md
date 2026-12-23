@@ -1,14 +1,14 @@
 # Do tail strikes lag? Intraday information flow across Kalshi Fed-rate markets
 
-**Question.** When CPI or jobs-report data is released, do the tail strikes of Kalshi's
-Fed-rate threshold markets ("will the rate be above X% after meeting M?") reprice more
-slowly than the central strikes?
+**Question.** When CPI or jobs-report data is released, do the tradable quotes of tail
+strikes in Kalshi's Fed-rate threshold markets ("will the rate be above X% after meeting M?")
+update more slowly than those of central strikes?
 
 **Design.** Event study at 1-minute resolution around 8:30 ET releases. CPI is the
 discovery sample; jobs reports (NFP) are an untouched replication sample.
-Full spec: [`notes/05-research-spec.md`](notes/05-research-spec.md).
+Full spec: [`notes/research-spec.md`](notes/research-spec.md).
 
-*Status: data pipeline and strike labels done; completion ratios and the main test next.*
+*Status: data pipeline, strike sample and per-strike moves done; the main test is next.*
 
 ## Reproduce
 
@@ -20,6 +20,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m src.bulk_pull          # → data/processed/pairs.csv, candles_1m.parquet (~20 min first run)
 .venv/bin/python -m src.clean              # → data/processed/panel.parquet
 .venv/bin/python -m src.strike_labels      # → data/processed/strikes.parquet, meetings.parquet
+.venv/bin/python -m src.moves              # → data/processed/moves.parquet
 .venv/bin/python -m pytest                 # checks (add -m "not network" to stay offline)
 ```
 
@@ -36,9 +37,10 @@ src/pull_kalshi.py       1-minute candle fetcher (historical + live endpoints, c
 src/bulk_pull.py         candles for every (release, strike): next 3 meetings, -30 to +120 min
 src/clean.py             sparse candles → full minute grid of bid/ask/mid with quality flags
 src/strike_labels.py     sample rules, implied rate distribution (difference matrix, isotonic fix), central/tail labels
+src/moves.py             per-strike starting level, moves by minute, eventual moves, completion ratios, half-life fit
 src/http.py              throttled GET with retries
 tests/                   one test file per module
-notes/                   literature review, gap ranking, research spec
+notes/                   research spec (plan, methods, checks, related work, findings)
 ```
 
 ## Data notes

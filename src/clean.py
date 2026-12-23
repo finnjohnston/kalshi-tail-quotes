@@ -6,15 +6,23 @@ in force at the end of that minute: start from the standing quote at the window 
 (from hourly candles), then apply each minute candle as it arrives and carry it forward.
 
 Quote conventions on Kalshi: a bid of 0 means nobody is bidding and an ask of 1.00 means
-nobody is offering, i.e. that side of the book is empty.
+nobody is offering, i.e. that side of the book is empty. A 1c bid with a 99c ask is a
+placeholder left when market makers pull out: the book is effectively empty.
 
 Output: data/processed/panel.parquet, one row per (release, strike, minute):
     release_id, type, event_ticker, meeting_rank, ticker, strike, k,
-    bid, ask, mid, spread, updated, volume, one_sided, wide, crossed, valid
-    updated   a candle arrived this minute (something changed)
-    one_sided bid == 0 or ask == 1
-    wide      spread > WIDE_SPREAD
-    valid     two-sided, not wide, not crossed: mid is a usable price
+    bid, ask, mid, spread, updated, volume, one_sided, empty_book, narrow_one_sided,
+    wide, crossed, valid, usable
+    updated           a candle arrived this minute (something changed)
+    one_sided         bid == 0 or ask == 1
+    empty_book        bid <= 1c and ask >= 99c: no information about the price
+    narrow_one_sided  one-sided but still pins the price within NARROW (e.g. bid 0 / ask 2c
+                      means the price is in [0, 2c]; mid = ask/2 and spread = ask still apply)
+    wide              spread > WIDE_SPREAD (legacy flag; the analysis weights by spread instead)
+    crossed           bid >= ask: a data error
+    valid             two-sided, not wide, not crossed (legacy definition)
+    usable            the mid carries information: two-sided and not empty or crossed,
+                      or narrow one-sided
 """
 from __future__ import annotations
 
@@ -25,6 +33,8 @@ from src.bulk_pull import POST_MIN, PRE_MIN
 from src.config import DATA_PROCESSED
 
 WIDE_SPREAD = 0.20
+EMPTY_BID, EMPTY_ASK = 0.01, 0.99
+NARROW = 0.05
 
 PAIR_COLS = ["release_id", "type", "event_ticker", "meeting_rank", "ticker", "strike"]
 
@@ -65,9 +75,14 @@ def build_panel(pairs: pd.DataFrame, candles: pd.DataFrame) -> pd.DataFrame:
     panel["wide"] = panel.spread > WIDE_SPREAD
     panel["crossed"] = panel.spread <= 0
     panel["valid"] = ~(panel.one_sided | panel.wide | panel.crossed)
+    panel["empty_book"] = (panel.bid <= EMPTY_BID) & (panel.ask >= EMPTY_ASK)
+    panel["narrow_one_sided"] = panel.one_sided & (panel.spread <= NARROW) & ~panel.crossed
+    two_sided = ~(panel.one_sided | panel.empty_book | panel.crossed)
+    panel["usable"] = two_sided | panel.narrow_one_sided
 
     return panel[PAIR_COLS + ["k", "bid", "ask", "mid", "spread", "updated", "volume",
-                              "one_sided", "wide", "crossed", "valid"]]
+                              "one_sided", "empty_book", "narrow_one_sided", "wide", "crossed",
+                              "valid", "usable"]]
 
 
 def monotonicity_violations(panel: pd.DataFrame, tol: float = 0.02) -> pd.Series:
@@ -93,6 +108,8 @@ def main() -> None:
     print(f"minutes with an update: {panel.updated.mean():.1%}")
     print(f"flags: one-sided {panel.one_sided.mean():.1%}, wide {panel.wide.mean():.1%}, "
           f"crossed {panel.crossed.mean():.2%}, valid {panel.valid.mean():.1%}")
+    print(f"empty books (1c/99c) {panel.empty_book.mean():.2%}, narrow one-sided {panel.narrow_one_sided.mean():.1%}, "
+          f"usable {panel.usable.mean():.1%}")
     bad = monotonicity_violations(panel)
     print(f"strike ladders violating monotonicity (>2c): {bad.mean():.2%} of {len(bad):,}")
     problems = validate(panel, len(pairs))

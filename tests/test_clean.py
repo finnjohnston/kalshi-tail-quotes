@@ -21,12 +21,14 @@ def _candle(ticker, minute, bid, ask, volume=0.0):
 
 @pytest.fixture
 def panel():
-    pairs = pd.DataFrame([_pair("A", 5.0, 0.60, 0.66), _pair("B", 5.25, 0.00, 0.13)])
+    pairs = pd.DataFrame([_pair("A", 5.0, 0.60, 0.66), _pair("B", 5.25, 0.00, 0.13),
+                          _pair("C", 5.50, 0.00, 0.02), _pair("D", 4.75, 0.95, 0.99)])
     candles = pd.DataFrame([
         _candle("A", -23, 0.61, 0.66),
         _candle("A", 2, 0.58, 0.89),            # quote pulled wide after the release
         _candle("A", 6, 0.62, 0.65, volume=100),
         _candle("A", 500, 0.10, 0.20),          # outside the window: ignored
+        _candle("D", -3, 0.01, 0.99),           # market maker pulls out: empty book
     ])
     return build_panel(pairs, candles)
 
@@ -36,8 +38,8 @@ def _at(panel, ticker, k):
 
 
 def test_grid_is_complete(panel):
-    assert len(panel) == 2 * (PRE_MIN + POST_MIN + 1)
-    assert validate(panel, 2) == []
+    assert len(panel) == 4 * (PRE_MIN + POST_MIN + 1)
+    assert validate(panel, 4) == []
 
 
 def test_starts_from_standing_quote_and_carries_forward(panel):
@@ -58,6 +60,18 @@ def test_flags(panel):
     assert _at(panel, "A", 3).wide and not _at(panel, "A", 3).valid
     assert _at(panel, "A", 6).valid
     assert _at(panel, "B", 0).one_sided and not _at(panel, "B", 0).valid
+
+
+def test_narrow_one_sided_is_usable_wide_one_sided_is_not(panel):
+    c, b = _at(panel, "C", 0), _at(panel, "B", 0)
+    assert c.narrow_one_sided and c.usable and c.mid == pytest.approx(0.01)  # price in [0, 2c]
+    assert b.one_sided and not b.narrow_one_sided and not b.usable           # [0, 13c] is too wide
+
+
+def test_empty_book_is_not_usable(panel):
+    assert _at(panel, "D", -4).usable and not _at(panel, "D", -4).empty_book
+    d = _at(panel, "D", 0)
+    assert d.empty_book and not d.usable and not d.one_sided  # 1c/99c slips past the one-sided flag
 
 
 def test_monotonicity_check():
