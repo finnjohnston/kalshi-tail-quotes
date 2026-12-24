@@ -45,6 +45,8 @@ src/moves.py             per-strike starting level, moves by minute, eventual mo
 src/weights.py           precision of each price: spread noise + staleness (drift variance x quote age)
 src/first_update.py      time to first quote change after the release, with censoring
 src/placebo.py           quiet days (no 8:30 news) matched to each release by weekday and date
+src/completion.py        measure 1: completion regression (per-release slopes, distance term, weights, clustering, Holm, bands, leave-one-out, errors-in-variables correction)
+src/survival.py          measure 2: time to first update (Kaplan-Meier, log-rank, Cox with liquidity controls, Cox vs placebo, proportional-hazards check)
 src/http.py              throttled GET with retries
 tests/                   one test file per module
 notes/                   research spec (plan, methods, checks, related work, findings)

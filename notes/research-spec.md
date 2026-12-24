@@ -33,6 +33,8 @@ Last updated 2026-12-22. Deadline about 2027-01-21.
 | 4 | Clean into one minute-by-minute panel | Done (narrow one-sided quotes usable; 1¢/99¢ = empty book) |
 | 5 | Strike sample, implied distribution, central/tail labels | Done (Option A sample) |
 | 6 | Compute moves: m₀, Δ(k), Δ^∞ (three endpoints), completion ratios, spread rule, age-adjusted variances, time to first update | Done (`src/moves.py`, `src/weights.py`, `src/first_update.py`) |
+| 6b | Estimators: `src/completion.py`, `src/survival.py`, verified on fake data with known answers (incl. noise-only data, where the naive regression shows a fake lag of −0.07 at p < 0.001 and the correction returns ≈ 0) | Done |
+| 6c | Equal-speed simulation (a) and (b) | Not started |
 | 7 | **Pre-registration commit**, then the main test on CPI + equal-speed simulation + placebo | Not started — go/no-go point |
 | 8 | Replication on jobs reports, unchanged | Not started |
 | 9 | Supporting tests (forecasting, liquidity, trading) | Not started |
@@ -78,7 +80,9 @@ For each horizon k, pooling in-sample strikes s and releases e:
 
 ## 2.5 Measure 2: time to first update (survival analysis)
 - T = first minute k ≥ 1 when the strike's bid or ask differs from the minute before (a candle with an unchanged close is not an update); strikes with no change by +120 are **censored**, not dropped. Second version counts only clean-mid changes. In the main sample, 35% of strikes change a quote within 120 minutes (28% by clean mid); 65% are censored.
-- Kaplan–Meier curves by group, log-rank test; Cox regression of the update hazard on |d| with liquidity controls (spread, update count, volume) and meeting rank, SEs clustered by release. **H: hazard ratio < 1 per step.**
+- Kaplan–Meier curves by group, log-rank test; Cox regression of the update hazard on |d| with liquidity controls (spread, update count, volume) and meeting rank, SEs clustered by release, Efron ties. **H: hazard ratio < 1 per step.**
+- **Cox vs placebo (key comparison):** release and quiet days stacked with a news indicator; **H: hazard ratio of steps × news < 1** (news speeds far strikes' first update less than central strikes'). This separates a reaction to news from tails simply updating rarely on every day.
+- Proportional-hazards check: steps hazard ratio in minutes 1–10 vs 11–120.
 - **Tradability:** for quotes left unchanged after the release, check `/historical/trades` for trades at the stale price and their size. Order-book depth isn't observable (limitation).
 
 ## 2.6 Equal-speed simulation (required)
