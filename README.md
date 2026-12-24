@@ -21,6 +21,10 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m src.clean              # → data/processed/panel.parquet
 .venv/bin/python -m src.strike_labels      # → data/processed/strikes.parquet, meetings.parquet
 .venv/bin/python -m src.moves              # → data/processed/moves.parquet
+# placebo: quiet 8:30 windows, same pipeline with --placebo (→ placebo_*.parquet)
+.venv/bin/python -m src.placebo            # → data/processed/placebo_days.csv
+.venv/bin/python -m src.bulk_pull --placebo && .venv/bin/python -m src.clean --placebo
+.venv/bin/python -m src.strike_labels --placebo && .venv/bin/python -m src.moves --placebo
 .venv/bin/python -m pytest                 # checks (add -m "not network" to stay offline)
 ```
 
@@ -40,6 +44,7 @@ src/strike_labels.py     sample rules, implied rate distribution (difference mat
 src/moves.py             per-strike starting level, moves by minute, eventual moves, completion ratios, spread rule
 src/weights.py           precision of each price: spread noise + staleness (drift variance x quote age)
 src/first_update.py      time to first quote change after the release, with censoring
+src/placebo.py           quiet days (no 8:30 news) matched to each release by weekday and date
 src/http.py              throttled GET with retries
 tests/                   one test file per module
 notes/                   research spec (plan, methods, checks, related work, findings)

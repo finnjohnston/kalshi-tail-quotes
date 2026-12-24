@@ -23,7 +23,7 @@ import time
 import pandas as pd
 
 from src import pull_kalshi
-from src.config import DATA_PROCESSED
+from src.config import DATA_PROCESSED, processed
 
 N_MEETINGS = 3
 PRE_MIN = 30
@@ -60,8 +60,8 @@ def standing_quote(hourly: pd.DataFrame, at: pd.Timestamp) -> dict:
     return {"prior_ts": last.ts, "prior_bid": last.bid_close, "prior_ask": last.ask_close}
 
 
-def run(limit: int | None = None) -> None:
-    releases = pd.read_csv(DATA_PROCESSED / "releases.csv")
+def run(limit: int | None = None, placebo: bool = False) -> None:
+    releases = pd.read_csv(DATA_PROCESSED / ("placebo_days.csv" if placebo else "releases.csv"))
     markets = pd.read_csv(DATA_PROCESSED / "markets.csv")
     pairs = select_pairs(releases, markets)
     if limit:
@@ -103,13 +103,15 @@ def run(limit: int | None = None) -> None:
 
     log_df = pd.DataFrame(log)
     candles = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
-    log_df.to_csv(DATA_PROCESSED / "pairs.csv", index=False)
-    candles.to_parquet(DATA_PROCESSED / "candles_1m.parquet", index=False)
-    print(f"\nwrote pairs.csv ({len(log_df)} rows) and candles_1m.parquet ({len(candles)} rows)")
+    log_df.to_csv(processed("pairs.csv", placebo), index=False)
+    candles.to_parquet(processed("candles_1m.parquet", placebo), index=False)
+    print(f"\nwrote {processed('pairs.csv', placebo).name} ({len(log_df)} rows) and {processed('candles_1m.parquet', placebo).name} ({len(candles)} rows)")
     print(log_df.status.value_counts().to_string())
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--limit", type=int, help="only the first N releases (for a quick trial)")
-    run(ap.parse_args().limit)
+    ap.add_argument("--placebo", action="store_true", help="download the placebo (quiet) days")
+    args = ap.parse_args()
+    run(args.limit, args.placebo)

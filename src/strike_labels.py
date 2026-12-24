@@ -33,7 +33,7 @@ import numpy as np
 import pandas as pd
 from scipy.optimize import isotonic_regression
 
-from src.config import DATA_PROCESSED
+from src.config import DATA_PROCESSED, placebo_flag, processed
 
 PRE_WINDOW = (-30, -5)
 MIN_USABLE = 0.5
@@ -141,11 +141,12 @@ def realized_rates(markets: pd.DataFrame) -> pd.Series:
 
 
 def main() -> None:
-    panel = pd.read_parquet(DATA_PROCESSED / "panel.parquet")
-    releases = pd.read_csv(DATA_PROCESSED / "releases.csv")
+    placebo = placebo_flag()
+    panel = pd.read_parquet(processed("panel.parquet", placebo))
+    releases = pd.read_csv(DATA_PROCESSED / ("placebo_days.csv" if placebo else "releases.csv"))
     strikes, meetings = build(panel, releases)
-    strikes.to_parquet(DATA_PROCESSED / "strikes.parquet", index=False)
-    meetings.to_parquet(DATA_PROCESSED / "meetings.parquet", index=False)
+    strikes.to_parquet(processed("strikes.parquet", placebo), index=False)
+    meetings.to_parquet(processed("meetings.parquet", placebo), index=False)
 
     s = strikes[strikes.in_sample]
     print(f"wrote strikes.parquet ({len(strikes):,} rows, {len(s):,} in sample) and meetings.parquet ({len(meetings):,})")

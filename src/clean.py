@@ -30,7 +30,7 @@ import numpy as np
 import pandas as pd
 
 from src.bulk_pull import POST_MIN, PRE_MIN
-from src.config import DATA_PROCESSED
+from src.config import placebo_flag, processed
 
 WIDE_SPREAD = 0.20
 EMPTY_BID, EMPTY_ASK = 0.01, 0.99
@@ -97,10 +97,11 @@ def monotonicity_violations(panel: pd.DataFrame, tol: float = 0.02) -> pd.Series
 
 
 def main() -> None:
-    pairs = pd.read_csv(DATA_PROCESSED / "pairs.csv")
-    candles = pd.read_parquet(DATA_PROCESSED / "candles_1m.parquet")
+    placebo = placebo_flag()
+    pairs = pd.read_csv(processed("pairs.csv", placebo))
+    candles = pd.read_parquet(processed("candles_1m.parquet", placebo))
     panel = build_panel(pairs, candles)
-    out = DATA_PROCESSED / "panel.parquet"
+    out = processed("panel.parquet", placebo)
     panel.to_parquet(out, index=False)
 
     print(f"wrote {out}: {len(panel):,} rows = {panel.groupby(['release_id', 'ticker']).ngroups:,} pairs x "

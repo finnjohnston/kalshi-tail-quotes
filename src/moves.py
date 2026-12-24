@@ -27,7 +27,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from src.config import DATA_PROCESSED
+from src.config import placebo_flag, processed
 from src.first_update import first_update
 from src.strike_labels import PRE_WINDOW
 from src.weights import add_variances, change_events, estimate_sigma2
@@ -110,8 +110,9 @@ def validate(moves: pd.DataFrame) -> list[str]:
 
 
 def main() -> None:
-    panel = pd.read_parquet(DATA_PROCESSED / "panel.parquet")
-    strikes = pd.read_parquet(DATA_PROCESSED / "strikes.parquet")
+    placebo = placebo_flag()
+    panel = pd.read_parquet(processed("panel.parquet", placebo))
+    strikes = pd.read_parquet(processed("strikes.parquet", placebo))
     keep = strikes[strikes.in_sample | strikes.in_sample_b]
     panel = panel.merge(keep[KEYS], on=KEYS)
     p = clean_mids(panel)
@@ -128,7 +129,7 @@ def main() -> None:
         sigma2_by_type[typ] = estimate_sigma2(change_events(p.merge(main_keys, on=KEYS)))
         parts.append(add_variances(mv, p.merge(mv[KEYS], on=KEYS), sigma2_by_type[typ], HORIZONS, ENDPOINTS))
     moves = pd.concat(parts, ignore_index=True)
-    out = DATA_PROCESSED / "moves.parquet"
+    out = processed("moves.parquet", placebo)
     moves.to_parquet(out, index=False)
 
     # Overall counts only: no comparison of tail vs central speed before the pre-registration commit.

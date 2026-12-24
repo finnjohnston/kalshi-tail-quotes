@@ -88,6 +88,9 @@ For each horizon k, pooling in-sample strikes s and releases e:
 
 ## 2.7 Placebo
 The same estimators at 8:30 ET on days with no release: shows the baseline update rate and pattern with no news.
+- **Days (`src/placebo.py`):** for each release, the nearest same-weekday day before and after (within 3 weeks) with no 8:30 report of any tracked kind (CPI, jobs, retail sales, PPI, GDP, PCE, jobless claims, import prices, housing starts, trade, durable goods, employment cost index, productivity, Empire State, Philly Fed), not a federal holiday, never a Thursday (claims), outside the Oct 1 – Nov 14, 2025 shutdown. Result: 168 days matched to 108 releases (80 CPI-matched, 88 jobs-matched; Tue/Wed/Fri).
+- Same pipeline with `--placebo`; drift variance estimated from the placebo days themselves (quiet-day drift).
+- **Placebo sample:** 147 days with usable ladders (68 CPI-matched, 79 jobs-matched), 4,881 strike-days (873 central, 822 middle, 3,186 tail). Sanity check that news matters: on quiet days only 1.1% of strikes move ≥ 2¢ by +50..+59 (release days: 9.7%), quotes update in 3.2% of minutes (6.0%), and 15% of strikes change a quote within 120 minutes (35%).
 
 ---
 

@@ -14,3 +14,16 @@ SAMPLE_START = "2021-06-01"
 
 # Kalshi's Fed-rate threshold markets were listed under FED until 2025, then KXFED.
 FED_SERIES = ["KXFED"]  # the KXFED events listing also returns the legacy FED-* events
+
+
+def processed(name: str, placebo: bool = False) -> Path:
+    """Path of a processed file; placebo runs use the same names with a placebo_ prefix."""
+    return DATA_PROCESSED / (f"placebo_{name}" if placebo else name)
+
+
+def placebo_flag() -> bool:
+    """True when a module is run with --placebo."""
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--placebo", action="store_true", help="run on the placebo (quiet) days")
+    return ap.parse_known_args()[0].placebo
