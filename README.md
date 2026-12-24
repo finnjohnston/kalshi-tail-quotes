@@ -37,7 +37,9 @@ src/pull_kalshi.py       1-minute candle fetcher (historical + live endpoints, c
 src/bulk_pull.py         candles for every (release, strike): next 3 meetings, -30 to +120 min
 src/clean.py             sparse candles → full minute grid of bid/ask/mid with quality flags
 src/strike_labels.py     sample rules, implied rate distribution (difference matrix, isotonic fix), central/tail labels
-src/moves.py             per-strike starting level, moves by minute, eventual moves, completion ratios, half-life fit
+src/moves.py             per-strike starting level, moves by minute, eventual moves, completion ratios, spread rule
+src/weights.py           precision of each price: spread noise + staleness (drift variance x quote age)
+src/first_update.py      time to first quote change after the release, with censoring
 src/http.py              throttled GET with retries
 tests/                   one test file per module
 notes/                   research spec (plan, methods, checks, related work, findings)

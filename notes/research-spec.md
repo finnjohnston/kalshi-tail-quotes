@@ -32,7 +32,7 @@ Last updated 2026-12-22. Deadline about 2027-01-21.
 | 3 | Download 1-minute and hourly quotes | Done |
 | 4 | Clean into one minute-by-minute panel | Done (narrow one-sided quotes usable; 1¢/99¢ = empty book) |
 | 5 | Strike sample, implied distribution, central/tail labels | Done (Option A sample) |
-| 6 | Compute moves: m₀, Δ(k), Δ^∞ (three endpoints), completion ratios, spread rule; half-life fit function | Done (`src/moves.py`). Still to add before the test: age-adjusted weights, time to first update |
+| 6 | Compute moves: m₀, Δ(k), Δ^∞ (three endpoints), completion ratios, spread rule, age-adjusted variances, time to first update | Done (`src/moves.py`, `src/weights.py`, `src/first_update.py`) |
 | 7 | **Pre-registration commit**, then the main test on CPI + equal-speed simulation + placebo | Not started — go/no-go point |
 | 8 | Replication on jobs reports, unchanged | Not started |
 | 9 | Supporting tests (forecasting, liquidity, trading) | Not started |
@@ -61,7 +61,7 @@ Last updated 2026-12-22. Deadline about 2027-01-21.
 - Δ(k) = m(t₀ + k) − m₀, horizons k = 1, 2, 5, 10, 30.
 - **Eventual move** Δ^∞ = average mid over +50 to +59 minus m₀ — ends before the 9:30 stock-market open; averaging reduces noise.
 - **Repricing rule:** a mid counts only when the spread is ≤ max(1.5 × the strike's pre-release median, 2¢) (the 2¢ floor lets a 1¢-spread strike widen by one tick); wider minutes carry the last near-normal mid forward. (55% of early ≥ 2¢ mid moves have only one side of the book moving.)
-- **Weights:** Var(mid) = spread²/12 + σ²(p)·age. The first term is the uniform-error variance of a mid inside [bid, ask]; the second grows with minutes since the quote last changed (random-walk drift while a quote sits still), with σ²(p) estimated from updating quotes by price level. Described as a sensible weighting choice, not "best" (the Gauss–Markov conditions don't hold). Unweighted results reported too.
+- **Weights:** Var(mid) = spread²/12 + σ²(p)·age. The first term is the uniform-error variance of a mid inside [bid, ask]; the second grows with minutes since the quote last changed (random-walk drift while a quote sits still), with age = minutes since the last change, counted from 8:30 for quotes set before the release. σ²(p) = Σ(ΔM²)/Σ(gap) over post-release clean-mid changes, pooled over main-sample strikes (not by label) in five price bins by distance from 0¢/$1, **estimated separately per release type** so CPI weights never use jobs-report data (CPI SD per √minute: 0.2¢ near the floor, 0.9¢ at 2–5¢, 0.6¢ at 5–10¢, 1.4¢ at 10–25¢, 1.5¢ at 25–50¢). Spread noise is not subtracted: consecutive quotes' placement errors are strongly correlated, and subtracting two independent spread errors zeroed three of five bins. The pre-release isotonic step keeps spread-only weights: σ² comes from post-release data, so using it for labels would be look-ahead (and isotonic corrections are tiny: median 0¢). Described as a sensible weighting choice, not "best" (the Gauss–Markov conditions don't hold). Unweighted results reported too.
 
 ## 2.4 Measure 1: completion regression
 For each horizon k, pooling in-sample strikes s and releases e:
@@ -74,15 +74,15 @@ For each horizon k, pooling in-sample strikes s and releases e:
 - **Honest about what drives it:** report the share of regression weight by distance bin (rough check: tails carry ~5%, central ~85%) and also fit separate slopes per distance bin (0–1, 1–2, 2–3, 3+ steps) so the line isn't extrapolated from the center.
 - **Attenuation favors H.** Noise in Δ^∞ shrinks a slope by about signal²/(signal² + noise²); tails have smaller moves, so they shrink more (rough signal share: central 0.86, tail 0.61). Fixes: the equal-speed simulation (§2.6) and a known-variance correction (we know each quote's noise variance, so the shrinkage can be estimated and undone). The placebo cannot correct this — placebo days have almost no signal.
 - **Few releases dominate:** squared weights make CPI's 57 releases act like ~18 (top 5 carry 43%). Report the effective number of releases and re-run leaving out one release at a time.
-- Half-lives: m(t) = m∞ − (m∞ − m₀)e^(−λt), t½ = ln2/λ, **one λ per group** (per-strike fits can't pin λ down from one or two jumps).
+- **Headline number:** share complete at fixed minutes by distance (β + γ|d| at k = 1, 5, …). No half-lives: an exponential curve assumes prices glide when they jump, can't resolve sub-minute speeds with 1-minute data, and adds nothing the test needs (dropped 2026-12-24).
 
 ## 2.5 Measure 2: time to first update (survival analysis)
-- T = first minute after t₀ when the strike's bid or ask changes; strikes with no change by +120 are **censored**, not dropped.
+- T = first minute k ≥ 1 when the strike's bid or ask differs from the minute before (a candle with an unchanged close is not an update); strikes with no change by +120 are **censored**, not dropped. Second version counts only clean-mid changes. In the main sample, 35% of strikes change a quote within 120 minutes (28% by clean mid); 65% are censored.
 - Kaplan–Meier curves by group, log-rank test; Cox regression of the update hazard on |d| with liquidity controls (spread, update count, volume) and meeting rank, SEs clustered by release. **H: hazard ratio < 1 per step.**
 - **Tradability:** for quotes left unchanged after the release, check `/historical/trades` for trades at the stale price and their size. Order-book depth isn't observable (limitation).
 
 ## 2.6 Equal-speed simulation (required)
-1. Per release, keep each strike's observed Δ^∞ and impose one common adjustment path on all strikes (e.g., the central β(k), or a common-λ exponential).
+1. Per release, keep each strike's observed Δ^∞ and impose one common adjustment path on all strikes: the central strikes' measured completion path β(k).
 2. Pass it through the real frictions: 1¢ ticks, each strike's actual spreads, actual quote-update times, and the floor.
 3. Run both measures on the simulated panel many times. The distribution of γ̂(k) and of the hazard ratio under equal speed is the benchmark; report the real estimates against it.
 

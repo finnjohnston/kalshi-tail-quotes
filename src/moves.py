@@ -13,13 +13,12 @@ For every (release, strike) in either sample (main or old-rule robustness):
             dinf_30  = +25..+34,  dinf_120 = +110..+119 (endpoint checks)
   cr_k      completion ratio d_k / dinf_60 (NaN when dinf_60 == 0; moves under 1e-9 are set to 0)
 
-Also stored for later weighting: the spread behind each clean mid, and the minute the quote
-last changed (to compute quote age). Raw versions (usable mid, no spread rule) are kept for
-the robustness check.
+Raw versions (usable mid, no spread rule) are kept for the robustness check.
 
-fit_lambda fits the exponential adjustment model CR(t) = 1 - exp(-lambda t) by weighted
-nonlinear least squares; half_life = ln 2 / lambda. It is run per group in the main test,
-not here.
+main() also adds, from their own modules:
+  time to first update (src/first_update.py): t_first, event, t_first_clean, event_clean
+  precision weights (src/weights.py): var_d_k, var_dinf_X (spread noise + staleness)
+and the pre-release liquidity controls from strikes.parquet (pre_spread, pre_updates, pre_volume).
 
 Output: data/processed/moves.parquet, one row per (release, strike).
 """
@@ -27,10 +26,11 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from scipy.optimize import minimize_scalar
 
 from src.config import DATA_PROCESSED
+from src.first_update import first_update
 from src.strike_labels import PRE_WINDOW
+from src.weights import add_variances, change_events, estimate_sigma2
 
 HORIZONS = [1, 2, 5, 10, 30]
 ENDPOINTS = {"60": (50, 59), "30": (25, 34), "120": (110, 119)}
@@ -61,8 +61,8 @@ def clean_mids(panel: pd.DataFrame) -> pd.DataFrame:
     return p
 
 
-def measure(panel: pd.DataFrame) -> pd.DataFrame:
-    p = clean_mids(panel)
+def measure(panel: pd.DataFrame, p: pd.DataFrame | None = None) -> pd.DataFrame:
+    p = clean_mids(panel) if p is None else p
     g = p.groupby(KEYS)
     out = g.agg(type=("type", "first"), event_ticker=("event_ticker", "first"),
                 meeting_rank=("meeting_rank", "first"), strike=("strike", "first"),
@@ -97,24 +97,6 @@ def measure(panel: pd.DataFrame) -> pd.DataFrame:
     return out.reset_index()
 
 
-def fit_lambda(t: np.ndarray, cr: np.ndarray, w: np.ndarray | None = None) -> float:
-    """Weighted least-squares fit of CR(t) = 1 - exp(-lambda t). Returns lambda per minute."""
-    t, cr = np.asarray(t, float), np.asarray(cr, float)
-    w = np.ones_like(t) if w is None else np.asarray(w, float)
-    keep = np.isfinite(t) & np.isfinite(cr) & np.isfinite(w)
-    t, cr, w = t[keep], cr[keep], w[keep]
-
-    def sse(log_lam: float) -> float:
-        return float(np.sum(w * (cr - (1 - np.exp(-np.exp(log_lam) * t))) ** 2))
-
-    res = minimize_scalar(sse, bounds=(np.log(1e-3), np.log(50.0)), method="bounded")
-    return float(np.exp(res.x))
-
-
-def half_life(lam: float) -> float:
-    return float(np.log(2) / lam)
-
-
 def validate(moves: pd.DataFrame) -> list[str]:
     problems = []
     if moves.duplicated(KEYS).any():
@@ -132,8 +114,20 @@ def main() -> None:
     strikes = pd.read_parquet(DATA_PROCESSED / "strikes.parquet")
     keep = strikes[strikes.in_sample | strikes.in_sample_b]
     panel = panel.merge(keep[KEYS], on=KEYS)
-    moves = measure(panel).merge(
-        keep[KEYS + ["in_sample", "in_sample_b", "label", "steps", "dist_bp", "contaminated"]], on=KEYS)
+    p = clean_mids(panel)
+    moves = measure(panel, p).merge(first_update(p), on=KEYS).merge(
+        keep[KEYS + ["in_sample", "in_sample_b", "label", "steps", "dist_bp", "contaminated",
+                     "pre_spread", "pre_updates", "pre_volume"]], on=KEYS)
+
+    # Drift variance is pooled over main-sample strikes by price level (not by label), and
+    # estimated separately per release type so CPI weights never use jobs-report data and the
+    # replication stays independent.
+    parts, sigma2_by_type = [], {}
+    for typ, mv in moves.groupby("type"):
+        main_keys = keep.loc[keep.in_sample & (keep.type == typ), KEYS]
+        sigma2_by_type[typ] = estimate_sigma2(change_events(p.merge(main_keys, on=KEYS)))
+        parts.append(add_variances(mv, p.merge(mv[KEYS], on=KEYS), sigma2_by_type[typ], HORIZONS, ENDPOINTS))
+    moves = pd.concat(parts, ignore_index=True)
     out = DATA_PROCESSED / "moves.parquet"
     moves.to_parquet(out, index=False)
 
@@ -144,6 +138,11 @@ def main() -> None:
     for name in ENDPOINTS:
         moved = (main_s[f"dinf_{name}"].abs() >= 0.02).mean()
         print(f"eventual move ({name} min) of 2c or more: {moved:.1%} of main-sample strikes")
+    print("CPI drift variance per minute, as SD in cents:",
+          {b: round(float(np.sqrt(v)) * 100, 2) for b, v in sigma2_by_type["CPI"].items()},
+          "(jobs-report weights use jobs-report data only; not shown before the replication)")
+    print(f"quote changed within 120 min: {main_s.event.mean():.1%} (clean mid: {main_s.event_clean.mean():.1%}); "
+          f"the rest are censored at 120")
     print("validation:", "OK" if not (pr := validate(moves)) else pr)
 
 

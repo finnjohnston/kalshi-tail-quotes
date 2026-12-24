@@ -1,9 +1,9 @@
-"""Checks on measuring moves, the spread rule, endpoints and the half-life fit (offline, synthetic)."""
+"""Checks on measuring moves, the spread rule, and endpoints (offline, synthetic)."""
 import numpy as np
 import pandas as pd
 import pytest
 
-from src.moves import fit_lambda, half_life, measure
+from src.moves import measure
 
 
 def _path(quotes, ticker="E-T4.50", strike=4.50):
@@ -62,11 +62,3 @@ def test_alternative_endpoints():
     m = measure(_path(q)).iloc[0]
     assert (m.dinf_30, m.dinf_60, m.dinf_120) == pytest.approx((0.10, 0.20, 0.30))
 
-
-def test_fit_lambda_recovers_true_rate():
-    t = np.tile([1, 2, 5, 10, 30], 50).astype(float)
-    rng = np.random.default_rng(0)
-    cr = 1 - np.exp(-0.35 * t) + rng.normal(0, 0.05, t.size)
-    lam = fit_lambda(t, cr)
-    assert lam == pytest.approx(0.35, rel=0.1)
-    assert half_life(lam) == pytest.approx(np.log(2) / 0.35, rel=0.1)
