@@ -102,3 +102,14 @@ def test_stratified_logrank_is_not_fooled_by_days_with_different_news_size():
     df = pd.concat(parts, ignore_index=True)
     assert logrank(df, "label", stratified=False)["p"] < 0.001
     assert logrank(df, "label")["p"] > 0.01
+
+
+def test_days_without_any_update_do_not_break_standard_errors():
+    df = fake(n_rel=60, hr_steps=0.8)
+    quiet_day = df[df.release_id == "R00"].index
+    df.loc[quiet_day, ["t_first", "event"]] = [120, 0]
+    r = fit_cox(df)
+    assert np.isfinite(r.se).all()
+    news, quiet = fake(news_mult=3.0, seed=1), fake(seed=2, prefix="P")
+    quiet.loc[quiet.release_id == "P00", ["t_first", "event"]] = [120, 0]
+    assert np.isfinite(cox_vs_placebo(news, quiet).se).all()

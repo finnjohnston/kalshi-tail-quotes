@@ -20,9 +20,11 @@ Candidate tests (estimates in src/simulation.estimates):
   gamma_comb_unweighted      the same, unweighted
   hr_steps                   stratified Cox hazard ratio per step
   hr_steps_x_news            stratified Cox, news days vs quiet days, steps x news
-Detection = beyond the equal-speed world's 95% range (below its 5th percentile), within the
-same kind of world. Power = share of runs detected; the 0-behind row shows the 5% false-alarm
-rate by construction.
+Power is computed for the real test's rule (one-sided z-test with the estimate's clustered SE,
+centred on the equal-speed benchmark) at alpha 5% and 2.5% (co-primary under Holm):
+Phi(shift / SE - z), see `summarize`. (A first version scored detection against the spread of
+the equal-speed runs; those reuse the same news days, so that spread leaves out day-to-day
+sampling and overstated power, about 3x for the completion test.)
 
 Output: results/power.parquet (every run) and results/power_summary.csv
 """
@@ -61,17 +63,35 @@ def quote_lag_for(behind: float, steps: float = 3.0) -> float:
     return float((1 - behind) ** (1 / steps))
 
 
-def summarize(runs: pd.DataFrame) -> pd.DataFrame:
+SE_COL = {"gamma_comb": "se_gamma_comb", "gamma_comb_unweighted": "se_gamma_comb_unweighted",
+          "hr_steps": "se_log_hr_steps", "hr_steps_x_news": "se_log_hr_steps_x_news"}
+
+
+def summarize(runs: pd.DataFrame, alphas: tuple[float, ...] = (0.05, 0.025)) -> pd.DataFrame:
+    """Power of each test as the real test will be run (one-sided z-test with its clustered SE,
+    centred on the equal-speed benchmark): power = Phi(shift / SE - z_alpha), where shift is
+    how far the lag moves the median estimate away from the equal-speed world's median (same
+    kind of world) and SE the median clustered SE. Hazard ratios on the log scale.
+
+    The analytic form is used because the simulation runs reuse the same news days and vary
+    only quote placement: their spread leaves out day-to-day sampling, which the clustered SE
+    includes, so scoring run by run makes power look too extreme in both directions.
+    alpha 0.025 = each of two co-primary tests under Holm (first step)."""
+    from scipy import stats
     rows = []
-    worlds = runs.world.unique() if "world" in runs else [None]
-    for w in worlds:
-        r_w = runs if w is None else runs[runs.world == w]
+    for w in runs.world.unique():
+        r_w = runs[runs.world == w]
         null = r_w[r_w.behind == 0]
-        cut = {s: null[s].quantile(0.05) for s in STATS if s in r_w}
         for b, r in r_w.groupby("behind"):
             row = {"world": w, "behind_at_minute_1": b, "n_runs": len(r)}
-            for s, c in cut.items():
-                row[f"power_{s}"] = float((r[s] < c).mean())
+            for s, se_col in SE_COL.items():
+                if s not in r or se_col not in r:
+                    continue
+                f = np.log if s.startswith("hr") else (lambda v: v)
+                shift = f(null[s]).median() - f(r[s]).median()
+                se = r[se_col].median()
+                for a in alphas:
+                    row[f"power_{s}_a{a}"] = float(stats.norm.cdf(shift / se - stats.norm.ppf(1 - a)))
             rows.append(row)
     return pd.DataFrame(rows)
 

@@ -68,6 +68,13 @@ def controls(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _cox(time, event, X: pd.DataFrame, groups, strata=None) -> pd.DataFrame:
+    if strata is not None:
+        # A day with no updates adds nothing to a stratified partial likelihood, but makes
+        # statsmodels' clustered SEs NaN (0/0); drop such days. Estimates are unchanged.
+        event = np.asarray(event, float)
+        keep = pd.Series(event).groupby(np.asarray(strata)).transform("sum").to_numpy() > 0
+        time, event, X = np.asarray(time, float)[keep], event[keep], X[keep]
+        groups, strata = np.asarray(groups)[keep], np.asarray(strata)[keep]
     res = PHReg(np.asarray(time, float), X.to_numpy(float), status=np.asarray(event, float),
                 ties="efron", strata=None if strata is None else np.asarray(strata)
                 ).fit(groups=np.asarray(groups))

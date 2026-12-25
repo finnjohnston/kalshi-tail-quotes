@@ -140,11 +140,15 @@ def estimates(mv: pd.DataFrame, placebo: pd.DataFrame | None = None,
     out = {}
     for k in horizons:
         out[f"gamma_{k}"] = fit_completion(mv, k)["gamma"]
-    out["gamma_comb"] = fit_combined(mv)["gamma"]
-    out["gamma_comb_unweighted"] = fit_combined(mv, weighted=False)["gamma"]
-    out["hr_steps"] = float(fit_cox(mv).loc["steps", "hazard_ratio"])
+    comb = fit_combined(mv)
+    out["gamma_comb"], out["se_gamma_comb"] = comb["gamma"], comb["se"]
+    unw = fit_combined(mv, weighted=False)
+    out["gamma_comb_unweighted"], out["se_gamma_comb_unweighted"] = unw["gamma"], unw["se"]
+    cox = fit_cox(mv).loc["steps"]
+    out["hr_steps"], out["se_log_hr_steps"] = float(cox.hazard_ratio), float(cox.se)
     if placebo is not None:
-        out["hr_steps_x_news"] = float(cox_vs_placebo(mv, placebo).loc["steps_x_news", "hazard_ratio"])
+        cp = cox_vs_placebo(mv, placebo).loc["steps_x_news"]
+        out["hr_steps_x_news"], out["se_log_hr_steps_x_news"] = float(cp.hazard_ratio), float(cp.se)
     return out
 
 

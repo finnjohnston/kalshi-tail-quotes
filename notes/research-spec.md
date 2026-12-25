@@ -2,26 +2,33 @@
 
 **Working title:** *Do the tails lag? How fast macro news reaches each strike of Kalshi's Fed-rate markets*
 
-Last updated 2026-12-22. Deadline about 2027-01-21.
+Last updated 2026-12-25. Deadline about 2027-01-21.
 
 ---
 
 # Part 1 — The plan on one page
 
-**Question.** When CPI or jobs-report data comes out at 8:30 ET, do the tradable quotes of *tail* strikes in Kalshi's Fed-rate markets update more slowly than those of *central* strikes? If so, can the delay be predicted, explained by liquidity, and traded?
+**Question.** When major U.S. economic data comes out at 8:30 ET, do the tradable quotes of *tail* strikes in Kalshi's Fed-rate markets update more slowly than those of *central* strikes?
 
-- **H:** after CPI and jobs-report releases, tail-strike quotes update more slowly than central-strike quotes: they underreact at first and catch up over the following minutes.
+- **H:** after major 8:30 releases, tail-strike quotes update more slowly than central-strike quotes: they react to the news later. (Whether they also move less of the way at first is the key secondary question.)
 - **H0:** quotes at all strikes update at the same speed.
 
 **Quotes, not beliefs.** We only see the prices people will trade at, never what they believe. So the claim is about quotes. Stale quotes, the price floor and market makers stepping away are then part of *how* a lag happens, not alternative explanations. Whether beliefs also update slowly is left as an open question.
 
-**Data and scope.** Kalshi KXFED threshold contracts ("will the upper bound be above s% after meeting M?"), next 3 meetings per release, 1-minute bid/ask from 8:00 to 10:30 ET. CPI is the *discovery* sample; jobs reports are the *replication* sample, run with the identical, unchanged test.
+**Data and scope.** Kalshi KXFED threshold contracts ("will the upper bound be above s% after meeting M?"), next 3 meetings per news day, 1-minute bid/ask from 8:00 to 10:30 ET. Events: 8:30 mornings with any of CPI, jobs, PCE, PPI, retail sales, GDP (323 usable days); quiet days with no 8:30 news as the comparison (257).
 
-**Main test — two measures, both on raw quotes:**
-1. **Completion regression.** How much of its eventual move each strike has made by minute k, and whether that share falls with distance from the expected rate (γ(k) < 0). §2.4.
-2. **Time to first update.** Survival curves of how long each strike's quote sits unchanged after the release, central vs. tail (hazard ratio < 1 per step of distance). §2.5.
+**Analysis plan — decided before the main test.** Fixed before any tail-vs-central comparison on real data; after the main test is run, nothing here changes (any change is logged at the end of this block with its reason).
 
-**The benchmark the result must beat: the equal-speed simulation.** Tail prices are messy (1¢ ticks, stale quotes, a floor near 0¢, noisy small moves), and messy prices can look slow when nothing is slow. We simulate a world where every strike reprices at exactly the same speed, pass it through the real ticks, spreads, quote-update times and move sizes, and run the same estimators. The real result counts only if it is clearly beyond what the simulation produces. §2.6.
+- **Primary test — T1: do tail quotes react to news later? (Cox vs quiet days, §2.5).** Minutes to first bid/ask change (1..120, censored at 120); news and quiet days stacked; covariates steps, steps × news, pre-release spread, log(1+quote changes), log(1+volume), meeting rank; stratified by day; Efron ties; SEs clustered by day. **H: hazard ratio of steps × news < 1. Significant if one-sided p < 0.05** (z = log HR / SE). Benchmark built in: quiet days absorb everyday tail–center differences (the ratio was 1.00 in every equal-speed simulation).
+- **Key secondary — T2: do tail quotes move less of the way at first? (combined completion, §2.4).** One γ over minutes 1, 2, 5; endpoint +50..+59; per day × horizon slopes; weighted; clustered by day; compared with the equal-speed simulation (a): z = (γ − mean γ_sim) / SE. Reported with its one-sided p and 95% CI (as a bound), not used for the verdict.
+- **Power (`results/power_summary.csv`, placeholder speeds, ±5–10 points):** T1 catches a late-quote lag of 25% behind (3-step tail vs center) 77% of the time and 50% behind ~100%; 80% power at roughly 25–30% behind. T2 catches a 50% slow-value lag only ~37% of the time, which is why it is secondary.
+- **Result:** *supported* if T1 is significant; *not supported* otherwise, reported with T1's 95% CI and the detectable lag as an upper bound; tails significantly *faster* (HR > 1, p < 0.05 the other way) reported as such. T2 describes whether tails also underreact.
+- **Other secondary** (reported, not used to judge H): γ at each minute with Holm; distance bands; Kaplan–Meier + stratified log-rank by label; news-day Cox vs simulations (a), (q); version (b) for the staleness share; proportional-hazards split.
+- **Consistency checks** (instead of replication): T1 (and T2) in 2021–23 vs 2024–26 and CPI + jobs vs the other four releases; same direction expected, significance not required. Follow-up: post-2026 releases.
+- **Robustness** (fixed): endpoints +25..+34 and +110..+119; Sample B; unweighted and raw mids; leave one day out; moves toward vs away from the floor; T1 with clean-mid changes. Everything in Part 3 beyond these is exploratory.
+- **Rules:** all measurement details as in Part 2 and the code at the **freeze commit** (the one that adds `src/main_test.py`); the main test runs once after it.
+- **Seen before the test:** no tail-vs-central speed comparison on real or quiet-day data; only pooled descriptives (share moving ≥ 2¢: 5.1% news vs 1.1% quiet; quotes changing within 120 min: 26.6% vs 15.9%; earlier CPI+jobs versions 9.7% / 35%). The power analysis used real spreads, distances and move sizes, with placeholder speeds.
+- **Changes before the test** (why): quotes not beliefs; Option A sample; half-life dropped; errors-in-variables correction dropped (over-corrects); six releases instead of CPI + jobs (CPI alone too weak); stratified Cox/log-rank; combined completion test; power scoring corrected to the real test's clustered SEs; co-primary T1 + T2 considered and dropped once corrected power showed T2 too weak (it would have cost T1 ~10 points of power).
 
 **Steps and status.**
 
@@ -35,13 +42,13 @@ Last updated 2026-12-22. Deadline about 2027-01-21.
 | 6 | Compute moves: m₀, Δ(k), Δ^∞ (three endpoints), completion ratios, spread rule, age-adjusted variances, time to first update | Done (`src/moves.py`, `src/weights.py`, `src/first_update.py`) |
 | 6b | Estimators: `src/completion.py` (incl. combined minutes 1–5 test; fitted via Frisch–Waugh–Lovell), `src/survival.py` (stratified by day: Cox, log-rank, Cox vs quiet days), verified on fake data. Errors-in-variables correction dropped (assumes independent quote errors; over-corrects) | Done |
 | 6c | Equal-speed simulation (a), (b), (q): `src/simulation.py`, verified on fake data | Done (not yet run for results) |
-| 6d | Power analysis (`src/power.py`, `results/power_summary.csv`): Cox vs quiet days catches a 25% late-quote lag 92% of the time; combined completion catches a 50% slow-value lag 81%. Chosen design: two co-primary tests with Holm; full-sample main test + pre-registered consistency checks (option B) | Done |
+| 6d | Power analysis (`src/power.py`, `results/power_summary.csv`). Corrected to the real test's clustered SEs: T1 77% at a 25% late-quote lag; T2 37% at a 50% slow-value lag. Chosen design: T1 primary at 5%, T2 key secondary; full-sample main test + consistency checks (option B) | Done |
 | 7 | **Pre-registration commit**, then the main test on all news days + equal-speed simulation + quiet days | Not started — go/no-go point |
 | 8 | Consistency checks (2021–23 vs 2024–26; CPI + jobs vs other releases); replication on post-2026 releases as a follow-up | Not started |
 | 9 | Supporting tests (forecasting, liquidity, trading) | Not started |
 | 10 | Robustness checks and write-up | Not started |
 
-**Outcomes.** If γ < 0 and the survival gap both beat the simulation and survive replication: tail quotes lag, and the supporting tests ask whether it can be predicted, explained and traded. If not: strikes reprice together and the "noisy tails" are just noise — still a clean finding.
+**Outcomes.** If H is supported, the supporting tests (Part 4, later) can ask whether the lag can be predicted, explained and traded. If not, strikes reprice together within what the design can detect, and the "noisy tails" are just noise — still a clean finding.
 
 ---
 
@@ -64,7 +71,7 @@ Last updated 2026-12-22. Deadline about 2027-01-21.
 - Δ(k) = m(t₀ + k) − m₀, horizons k = 1, 2, 5, 10, 30.
 - **Eventual move** Δ^∞ = average mid over +50 to +59 minus m₀ — ends before the 9:30 stock-market open; averaging reduces noise.
 - **Repricing rule:** a mid counts only when the spread is ≤ max(1.5 × the strike's pre-release median, 2¢) (the 2¢ floor lets a 1¢-spread strike widen by one tick); wider minutes carry the last near-normal mid forward. (55% of early ≥ 2¢ mid moves have only one side of the book moving.)
-- **Weights:** Var(mid) = spread²/12 + σ²(p)·age. The first term is the uniform-error variance of a mid inside [bid, ask]; the second grows with minutes since the quote last changed (random-walk drift while a quote sits still), with age = minutes since the last change, counted from 8:30 for quotes set before the release. σ²(p) = Σ(ΔM²)/Σ(gap) over post-release clean-mid changes, pooled over main-sample strikes (not by label) in five price bins by distance from 0¢/$1, **estimated separately per release type** so CPI weights never use jobs-report data (CPI SD per √minute: 0.2¢ near the floor, 0.9¢ at 2–5¢, 0.6¢ at 5–10¢, 1.4¢ at 10–25¢, 1.5¢ at 25–50¢). Spread noise is not subtracted: consecutive quotes' placement errors are strongly correlated, and subtracting two independent spread errors zeroed three of five bins. The pre-release isotonic step keeps spread-only weights: σ² comes from post-release data, so using it for labels would be look-ahead (and isotonic corrections are tiny: median 0¢). Described as a sensible weighting choice, not "best" (the Gauss–Markov conditions don't hold). Unweighted results reported too.
+- **Weights:** Var(mid) = spread²/12 + σ²(p)·age. The first term is the uniform-error variance of a mid inside [bid, ask]; the second grows with minutes since the quote last changed (random-walk drift while a quote sits still), with age = minutes since the last change, counted from 8:30 for quotes set before the release. σ²(p) = Σ(ΔM²)/Σ(gap) over post-release clean-mid changes, pooled over main-sample strikes (not by label) in five price bins by distance from 0¢/$1, **estimated separately per period** (before 2024 / from 2024), so one half's weights never use the other half's data (early-period SD per √minute: 0.2¢ near the floor, 0.2¢ at 2–5¢, 0.3¢ at 5–10¢, 0.7¢ at 10–25¢, 1.0¢ at 25–50¢). Spread noise is not subtracted: consecutive quotes' placement errors are strongly correlated, and subtracting two independent spread errors zeroed three of five bins. The pre-release isotonic step keeps spread-only weights: σ² comes from post-release data, so using it for labels would be look-ahead (and isotonic corrections are tiny: median 0¢). Described as a sensible weighting choice, not "best" (the Gauss–Markov conditions don't hold). Unweighted results reported too.
 
 ## 2.4 Measure 1: completion regression
 For each horizon k, pooling in-sample strikes s and releases e:
@@ -73,30 +80,32 @@ For each horizon k, pooling in-sample strikes s and releases e:
 
 - β_e(k): how fast the whole market reacted to release e. γ(k): the within-release effect of distance. **H: γ(k) < 0.**
 - Through-origin slope = average of per-strike completion ratios weighted by (Δ^∞)², so tiny moves don't explode a ratio.
-- WLS (§2.3), SEs clustered by release, Holm correction across the five horizons.
+- WLS (§2.3), SEs clustered by release (news day), Holm correction across the five horizons. Fitted via Frisch–Waugh–Lovell: the per-day slopes are partialled out within each day, giving identical estimates without a huge dummy matrix (whose SVD could fail).
+- **Combined test (T2):** horizons 1, 2, 5 stacked, one slope per day × horizon and rank × horizon, one common γ.
 - **Honest about what drives it:** report the share of regression weight by distance bin (rough check: tails carry ~5%, central ~85%) and also fit separate slopes per distance bin (0–1, 1–2, 2–3, 3+ steps) so the line isn't extrapolated from the center.
-- **Attenuation favors H.** Noise in Δ^∞ shrinks a slope by about signal²/(signal² + noise²); tails have smaller moves, so they shrink more (rough signal share: central 0.86, tail 0.61). Fixes: the equal-speed simulation (§2.6) and a known-variance correction (we know each quote's noise variance, so the shrinkage can be estimated and undone). The placebo cannot correct this — placebo days have almost no signal.
-- **Few releases dominate:** squared weights make CPI's 57 releases act like ~18 (top 5 carry 43%). Report the effective number of releases and re-run leaving out one release at a time.
+- **Attenuation favors H.** Noise in Δ^∞ shrinks a slope by about signal²/(signal² + noise²); tails have smaller moves, so they shrink more (rough signal share: central 0.86, tail 0.61). Fix: the equal-speed simulation (§2.6), which has the same noise. (A known-variance correction was dropped: it assumes quote errors are independent over time, but they persist and cancel in moves, so it over-corrected.) The placebo cannot correct this — placebo days have almost no signal.
+- **Few releases dominate:** squared weights concentrate weight on big-news days (with CPI alone, 57 releases acted like ~18). Report the effective number of releases and re-run leaving out one release at a time.
 - **Headline number:** share complete at fixed minutes by distance (β + γ|d| at k = 1, 5, …). No half-lives: an exponential curve assumes prices glide when they jump, can't resolve sub-minute speeds with 1-minute data, and adds nothing the test needs (dropped 2026-12-24).
 
 ## 2.5 Measure 2: time to first update (survival analysis)
-- T = first minute k ≥ 1 when the strike's bid or ask differs from the minute before (a candle with an unchanged close is not an update); strikes with no change by +120 are **censored**, not dropped. Second version counts only clean-mid changes. In the main sample, 35% of strikes change a quote within 120 minutes (28% by clean mid); 65% are censored.
-- Kaplan–Meier curves by group, log-rank test; Cox regression of the update hazard on |d| with liquidity controls (spread, update count, volume) and meeting rank, SEs clustered by release, Efron ties. **H: hazard ratio < 1 per step.**
-- **Cox vs placebo (key comparison):** release and quiet days stacked with a news indicator; **H: hazard ratio of steps × news < 1** (news speeds far strikes' first update less than central strikes'). This separates a reaction to news from tails simply updating rarely on every day.
+- T = first minute k ≥ 1 when the strike's bid or ask differs from the minute before (a candle with an unchanged close is not an update); strikes with no change by +120 are **censored**, not dropped. Second version counts only clean-mid changes. In the main sample, 26.6% of strikes change a quote within 120 minutes (20.9% by clean mid); the rest are censored.
+- Kaplan–Meier curves by group, log-rank test **stratified by day**; Cox regression of the update hazard on |d| with liquidity controls (spread, update count, volume) and meeting rank, **stratified by day** (each day its own baseline speed, so big-news days can't fake a gap), SEs clustered by day, Efron ties; days with no update dropped (no information; they made statsmodels' SEs NaN).
+- **Cox vs placebo (T1):** news and quiet days stacked, stratified by day (the news main effect is absorbed by each day's baseline); **H: hazard ratio of steps × news < 1** (news speeds far strikes' first update less than central strikes'). This separates a reaction to news from tails simply updating rarely on every day.
 - Proportional-hazards check: steps hazard ratio in minutes 1–10 vs 11–120.
 - **Tradability:** for quotes left unchanged after the release, check `/historical/trades` for trades at the stale price and their size. Order-book depth isn't observable (limitation).
 
 ## 2.6 Equal-speed simulation (required)
 1. **True value:** each strike keeps its real m₀ and Δ^∞ and moves along one **common path** c(k): the central strikes' (|d| < 1 step) weighted completion at k = 1, 2, 5, 10, 30, joined by straight lines from (0, 0) to (50, 1), then 1.
 2. **Frictions:** each minute uses the strike's real spread (whole cents); the true value sits at a random spot inside the spread, fixed per strike (bid = v − U·spread, U ~ Uniform(0,1)); bid rounded to the cent; bid ≥ 0, ask ≤ $1 (floor → one-sided quotes near 0).
-3. **Two versions:** (a) frictions only — the quote follows the value every minute; (b) frictions + real update times — the quote may change only in minutes when the real quote changed. Version (a) is the benchmark for the claim; (b) shows how much of any lag is quotes not being touched.
-4. **Same pipeline and estimators** on each simulated panel (spread rule, moves, weights, first update; γ(k), corrected γ at k = 1, 2, Cox hazard ratio, Cox vs placebo). 500 runs per version, seeds 0 (a) and 1 (b). Output: `results/simulation_<type>.parquet` and the path used.
+3. **Versions:** (a) frictions only — the quote follows the value every minute; (b) frictions + real update times — the quote may change only in minutes when the real quote changed; (q) simulated refresh times (placeholder rates matched to overall update shares), used for the late-quote lag in the power analysis. Version (a) is T2's benchmark; (b) shows how much of any lag is quotes not being touched. Quiet days are simulated the same way (value held at m₀).
+4. **Same pipeline and estimators** on each simulated panel (spread rule, moves, weights, first update; γ(k), combined γ, Cox hazard ratio, Cox vs quiet days). 500 runs per version, seeds 0 (a) and 1 (b). Output: `results/simulation.parquet` and the path used.
+5. **Power analysis** (`src/power.py`): slow-value (a) and late-quote (q) lags at 0/10/25/50% behind, 100 runs each, detection scored exactly as the real test (clustered SE, benchmark-centred).
 
 ## 2.7 Placebo
 The same estimators at 8:30 ET on days with no release: shows the baseline update rate and pattern with no news.
-- **Days (`src/placebo.py`):** for each release, the nearest same-weekday day before and after (within 3 weeks) with no 8:30 report of any tracked kind (CPI, jobs, retail sales, PPI, GDP, PCE, jobless claims, import prices, housing starts, trade, durable goods, employment cost index, productivity, Empire State, Philly Fed), not a federal holiday, never a Thursday (claims), outside the Oct 1 – Nov 14, 2025 shutdown. Result: 168 days matched to 108 releases (80 CPI-matched, 88 jobs-matched; Tue/Wed/Fri).
+- **Days (`src/placebo.py`):** for each release, the nearest same-weekday day before and after (within 3 weeks) with no 8:30 report of any tracked kind (CPI, jobs, retail sales, PPI, GDP, PCE, jobless claims, import prices, housing starts, trade, durable goods, employment cost index, productivity, Empire State, Philly Fed), not a federal holiday, never a Thursday (claims), outside the Oct 1 – Nov 14, 2025 shutdown. Result: 267 days (Tue/Wed/Fri, a few Mondays); a quiet day near two news days is kept once.
 - Same pipeline with `--placebo`; drift variance estimated from the placebo days themselves (quiet-day drift).
-- **Placebo sample:** 147 days with usable ladders (68 CPI-matched, 79 jobs-matched), 4,881 strike-days (873 central, 822 middle, 3,186 tail). Sanity check that news matters: on quiet days only 1.1% of strikes move ≥ 2¢ by +50..+59 (release days: 9.7%), quotes update in 3.2% of minutes (6.0%), and 15% of strikes change a quote within 120 minutes (35%).
+- **Placebo sample:** 257 days with usable ladders, 7,770 strike-days (1,397 central, 1,308 middle, 5,065 tail). Sanity check that news matters: on quiet days 1.1% of strikes move ≥ 2¢ by +50..+59 (news days: 5.1%), quotes update in 3.3% of minutes (4.5%), and 15.9% of strikes change a quote within 120 minutes (26.6%).
 
 ---
 
@@ -146,7 +155,7 @@ To check (abstract level): Beckmeyer, Branger & Grünthaler (2021) "Fed Tails" (
 
 **API and data.** Base `https://api.elections.kalshi.com/trade-api/v2`. Candles via `/historical/markets/{ticker}/candlesticks` (settled before the 2026-11-02 cutoff) or `/series/{series}/markets/{ticker}/candlesticks`; 1- or 60-minute; ≤ 5,000 per request; emitted only in minutes when something changes (forward-filled). Trades via `/historical/trades`. Release dates from ALFRED (CPI rid 10, NFP 50; BLS blocks scripts).
 
-**Sample (Option A).** 132 releases → 114 usable (57 CPI, 57 jobs), March 2022 onward; 42 CPI / 52 jobs excluding same-morning releases. **3,778 strike-releases: 669 central, 640 middle, 2,469 tail**, spread evenly over meeting ranks 1–3. Sample B (old rule): 1,154 (393 / 338 / 423). Only ~10% of main-sample strikes move ≥ 2¢ by the endpoint (8% at 30 min, 11% at 120 min).
+**Sample (Option A).** 373 news days → 323 usable (57 CPI, 57 jobs, 58 PCE, 58 PPI, 48 retail sales, 45 GDP). **10,664 strike-days: 1,908 central, 1,798 middle, 6,958 tail**, spread evenly over meeting ranks 1–3. Sample B (old rule): 3,198. Only 5.1% of main-sample strikes move ≥ 2¢ by the endpoint (4.2% at 30 min, 6.4% at 120 min).
 
 **Findings that shape the method:**
 - Implied mean accuracy (next meeting): within 12.5 bp of the realized rate 89% of the time (mean error 5 bp) vs. "no change" exactly right 55% (18 bp). Only 42 distinct meetings (19 with a move). Not a calibration test.

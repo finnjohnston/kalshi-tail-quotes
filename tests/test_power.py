@@ -19,13 +19,13 @@ def test_lag_g_gives_the_requested_shortfall_for_a_three_step_tail():
     assert lag_g_for(0.0, p) == 0.0
 
 
-def test_summarize_power_uses_equal_speed_cutoff():
-    rng = np.random.default_rng(0)
-    null = pd.DataFrame({"behind": 0.0, "gamma_1": rng.normal(0, 1, 1000)})
-    big = pd.DataFrame({"behind": 0.5, "gamma_1": rng.normal(-5, 1, 1000)})
-    s = summarize(pd.concat([null, big])).set_index("behind_at_minute_1")
-    assert s.loc[0.0, "power_gamma_1"] == pytest.approx(0.05, abs=0.02)   # false-alarm rate
-    assert s.loc[0.5, "power_gamma_1"] > 0.99
+def test_summarize_power_formula():
+    # shift of 2.5 SE: power at 5% one-sided = Phi(2.5 - 1.645) = 0.80; no shift -> alpha
+    null = pd.DataFrame({"world": "value", "behind": 0.0, "gamma_comb": [0.01] * 3, "se_gamma_comb": 0.1})
+    lag = pd.DataFrame({"world": "value", "behind": 0.5, "gamma_comb": [0.01 - 0.25] * 3, "se_gamma_comb": 0.1})
+    s = summarize(pd.concat([null, lag])).set_index("behind_at_minute_1")
+    assert s.loc[0.0, "power_gamma_comb_a0.05"] == pytest.approx(0.05)
+    assert s.loc[0.5, "power_gamma_comb_a0.05"] == pytest.approx(0.80, abs=0.005)
 
 
 def test_quote_lag_gives_the_requested_rate_for_a_three_step_tail():
