@@ -29,6 +29,8 @@ Last updated 2026-12-25. Deadline about 2027-01-21.
 - **Rules:** all measurement details as in Part 2 and the code at the **freeze commit** (the one that adds `src/main_test.py`); the main test runs once after it.
 - **Seen before the test:** no tail-vs-central speed comparison on real or quiet-day data; only pooled descriptives (share moving ≥ 2¢: 5.1% news vs 1.1% quiet; quotes changing within 120 min: 26.6% vs 15.9%; earlier CPI+jobs versions 9.7% / 35%). The power analysis used real spreads, distances and move sizes, with placeholder speeds.
 - **Changes before the test** (why): quotes not beliefs; Option A sample; half-life dropped; errors-in-variables correction dropped (over-corrects); six releases instead of CPI + jobs (CPI alone too weak); stratified Cox/log-rank; combined completion test; power scoring corrected to the real test's clustered SEs; co-primary T1 + T2 considered and dropped once corrected power showed T2 too weak (it would have cost T1 ~10 points of power).
+- **Deviations after the freeze commit** (why):
+  1. *2026-12-26, Cox optimizer fallback.* In the main run, T1 for the 2021–23 consistency subgroup returned NaN: statsmodels' default Newton optimizer diverged (distances up to 17 steps). The Cox fit now refits with BFGS when Newton gives non-finite estimates. On the full sample both optimizers give the same T1 (log HR 0.0338, SE 0.0815), so the verdict and every other table are unchanged; the main test was rerun once with the fix.
 
 **Steps and status.**
 

@@ -1,0 +1,6 @@
+T1 (primary): hazard ratio of steps x news = 1.034 (95% CI 0.882-1.214), one-sided p = 0.6609
+  a 3-step tail gets 1.11x the center's news boost in update speed (95% CI 0.69-1.79)
+VERDICT: H NOT SUPPORTED
+T2 (key secondary): completion gamma vs equal-speed benchmark = +0.0334 per step (95% CI +0.0033 to +0.0635), one-sided p = 0.9853
+  a 3-step tail has done 10.0 points more of its move at minutes 1-5 than the center (95% CI +1.0 to +19.0)
+Days: 323 news, 236 quiet. Simulation runs: {'a': 500, 'b': 500, 'q': 500}

@@ -75,9 +75,13 @@ def _cox(time, event, X: pd.DataFrame, groups, strata=None) -> pd.DataFrame:
         keep = pd.Series(event).groupby(np.asarray(strata)).transform("sum").to_numpy() > 0
         time, event, X = np.asarray(time, float)[keep], event[keep], X[keep]
         groups, strata = np.asarray(groups)[keep], np.asarray(strata)[keep]
-    res = PHReg(np.asarray(time, float), X.to_numpy(float), status=np.asarray(event, float),
-                ties="efron", strata=None if strata is None else np.asarray(strata)
-                ).fit(groups=np.asarray(groups))
+    model = PHReg(np.asarray(time, float), X.to_numpy(float), status=np.asarray(event, float),
+                  ties="efron", strata=None if strata is None else np.asarray(strata))
+    res = model.fit(groups=np.asarray(groups))
+    if not np.isfinite(res.params).all():
+        # Newton (the default) can diverge when distances are extreme (seen in the 2021-23
+        # subgroup); BFGS maximises the same likelihood. Where both converge they agree to 4 dp.
+        res = model.fit(method="bfgs", maxiter=500, groups=np.asarray(groups))
     out = pd.DataFrame({"coef": res.params, "se": res.bse}, index=X.columns)
     out["hazard_ratio"] = np.exp(out.coef)
     out["z"] = out.coef / out.se
