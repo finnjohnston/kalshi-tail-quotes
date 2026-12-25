@@ -26,7 +26,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from src.completion import fit_combined, fit_completion
+from src.completion import COMB_VARIANTS, comb_variants, fit_completion
 from src.first_update import first_update
 from src.moves import ENDPOINTS, HORIZONS, clean_mids, measure
 from src.survival import cox_vs_placebo, fit_cox
@@ -135,15 +135,17 @@ def measure_simulated(sim: pd.DataFrame, strikes: pd.DataFrame) -> pd.DataFrame:
 
 
 def estimates(mv: pd.DataFrame, placebo: pd.DataFrame | None = None,
-              horizons: list[int] = (1, 2, 5, 10, 30)) -> dict:
+              horizons: list[int] = (1, 2, 5, 10, 30), all_variants: bool = False) -> dict:
     """The candidate headline estimates on one (real or simulated) set of measurements."""
     out = {}
     for k in horizons:
         out[f"gamma_{k}"] = fit_completion(mv, k)["gamma"]
-    comb = fit_combined(mv)
-    out["gamma_comb"], out["se_gamma_comb"] = comb["gamma"], comb["se"]
-    unw = fit_combined(mv, weighted=False)
-    out["gamma_comb_unweighted"], out["se_gamma_comb_unweighted"] = unw["gamma"], unw["se"]
+    variants = comb_variants(mv, list(COMB_VARIANTS) if all_variants else ["main", "unweighted"])
+    out["gamma_comb"], out["se_gamma_comb"] = variants["main"]["gamma"], variants["main"]["se"]
+    out["gamma_comb_unweighted"] = variants["unweighted"]["gamma"]
+    out["se_gamma_comb_unweighted"] = variants["unweighted"]["se"]
+    for name, r in variants.items():
+        out[f"comb__{name}"] = r["gamma"]
     cox = fit_cox(mv).loc["steps"]
     out["hr_steps"], out["se_log_hr_steps"] = float(cox.hazard_ratio), float(cox.se)
     if placebo is not None:
@@ -175,7 +177,7 @@ def central_path(moves: pd.DataFrame, max_k: int = 120, endpoint_start: int = 50
 
 def run(panel: pd.DataFrame, moves: pd.DataFrame, strikes: pd.DataFrame, path: np.ndarray,
         version: str, n_runs: int, seed: int = 0, placebo: dict | None = None,
-        lag_g: float = 0.0, quote_lag: float = 1.0) -> pd.DataFrame:
+        lag_g: float = 0.0, quote_lag: float = 1.0, all_variants: bool = False) -> pd.DataFrame:
     """placebo: {"panel", "moves", "strikes"} of the quiet days; each run simulates them too, in
     the same version, so the Cox-vs-placebo comparison is simulated against simulated."""
     rng = np.random.default_rng(seed)
@@ -188,7 +190,8 @@ def run(panel: pd.DataFrame, moves: pd.DataFrame, strikes: pd.DataFrame, path: n
             quiet = measure_simulated(qsim, placebo["strikes"])
             quiet = quiet[quiet.in_sample]
         mv = measure_simulated(sim, strikes)
-        rows.append({"run": i, "version": version, **estimates(mv[mv.in_sample], quiet)})
+        rows.append({"run": i, "version": version,
+                     **estimates(mv[mv.in_sample], quiet, all_variants=all_variants)})
     return pd.DataFrame(rows)
 
 
@@ -207,25 +210,51 @@ def load(types: list[str] | None = None) -> tuple[dict, dict]:
     return out[0], out[1]
 
 
-def main(n_runs: int = 500) -> None:
-    """Equal-speed benchmark, versions (a) and (b), on all news days; writes
-    results/simulation.parquet and the path used.
+SEEDS = {"a": 0, "b": 1, "q": 2}
 
-    Part of the main test: run only after the pre-registration commit.
-    """
-    from src.config import RESULTS
+
+def _chunk(args) -> None:
+    version, n_runs, seed, out = args
+    import warnings
+    warnings.filterwarnings("ignore")
     news, quiet = load()
     path = central_path(news["moves"])
-    out = pd.concat([run(news["panel"], news["moves"], news["strikes"], path, v, n_runs, seed=i, placebo=quiet)
-                     for i, v in enumerate("ab")])
-    RESULTS.mkdir(exist_ok=True)
+    r = run(news["panel"], news["moves"], news["strikes"], path, version, n_runs, seed=seed,
+            placebo=quiet, all_variants=True)
+    r.assign(seed=seed).to_parquet(out, index=False)
+
+
+def main(n_runs: int = 500, workers: int = 3, chunk: int = 25) -> None:
+    """Equal-speed benchmark on all news days, versions (a), (b), (q): `n_runs` each, in saved
+    chunks of `chunk` runs (a rerun skips finished chunks). Writes results/simulation.parquet
+    and the common path used. Part of the main test: run only after the freeze commit.
+
+    Each worker holds the full panels (~0.8 GB): keep `workers` low on an 8 GB machine."""
+    from concurrent.futures import ProcessPoolExecutor, as_completed
+    from src.config import RESULTS
+    parts = RESULTS / "simulation_parts"
+    parts.mkdir(parents=True, exist_ok=True)
+    jobs = [(v, chunk, 1000 * base + c, parts / f"{v}_{c}.parquet")
+            for v, base in SEEDS.items() for c in range(n_runs // chunk)]
+    jobs = [j for j in jobs if not j[3].exists()]
+    print(f"{len(jobs)} chunks to run", flush=True)
+    with ProcessPoolExecutor(workers) as ex:
+        for n, f in enumerate(as_completed([ex.submit(_chunk, j) for j in jobs]), 1):
+            f.result()
+            print(f"  chunk {n}/{len(jobs)} done", flush=True)
+    out = pd.concat([pd.read_parquet(f) for f in sorted(parts.glob("*.parquet"))], ignore_index=True)
     out.to_parquet(RESULTS / "simulation.parquet", index=False)
+    news, _ = load()
+    path = central_path(news["moves"])
     pd.DataFrame({"k": np.arange(len(path)), "share": path}).to_csv(RESULTS / "simulation_path.csv", index=False)
-    print(f"wrote {n_runs} runs x 2 versions")
+    print(out.groupby("version").size().to_dict(), "runs per version")
 
 
 if __name__ == "__main__":
     import argparse
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", type=int, default=500)
-    main(ap.parse_args().runs)
+    ap.add_argument("--workers", type=int, default=3)
+    ap.add_argument("--chunk", type=int, default=25)
+    a = ap.parse_args()
+    main(a.runs, a.workers, a.chunk)

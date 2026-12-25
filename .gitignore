@@ -8,3 +8,4 @@ __pycache__/
 data/raw/*
 !data/raw/.gitkeep
 results/power_parts/
+results/simulation_parts/

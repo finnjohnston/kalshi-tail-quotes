@@ -25,6 +25,10 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m src.placebo            # → data/processed/placebo_days.csv
 .venv/bin/python -m src.bulk_pull --placebo && .venv/bin/python -m src.clean --placebo
 .venv/bin/python -m src.strike_labels --placebo && .venv/bin/python -m src.moves --placebo
+
+# the main test (run once, after the freeze commit)
+.venv/bin/python -m src.simulation      # equal-speed benchmark, versions a/b/q, 500 runs each (~2-3 h, 3 workers)
+.venv/bin/python -m src.main_test       # → results/main_test/ (T1 verdict, T2, secondary, consistency, robustness)
 .venv/bin/python -m pytest                 # checks (add -m "not network" to stay offline)
 ```
 
@@ -47,6 +51,7 @@ src/first_update.py      time to first quote change after the release, with cens
 src/placebo.py           quiet days (no 8:30 news) matched to each release by weekday and date
 src/completion.py        measure 1: completion regression (per-release slopes, distance term, weights, clustering, Holm, bands, leave-one-out, errors-in-variables correction)
 src/simulation.py        equal-speed simulation: common completion path + real spreads, ticks, floor; (b) real update times; (q) simulated quote refresh times
+src/main_test.py         the main test: everything in the analysis plan, one run, tables in results/main_test/
 src/power.py             power analysis: slow-value and late-quote fake lags, every candidate test (`python -m src.power`, ~40 min, 3 workers on 8 GB)
 src/survival.py          measure 2: time to first update (Kaplan-Meier, log-rank, Cox with liquidity controls, Cox vs placebo, proportional-hazards check)
 src/http.py              throttled GET with retries

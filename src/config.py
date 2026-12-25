@@ -1,10 +1,13 @@
 """Project-wide paths and constants."""
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_RAW = ROOT / "data" / "raw"
-DATA_PROCESSED = ROOT / "data" / "processed"
-RESULTS = ROOT / "results"
+# PM_PROCESSED / PM_RESULTS redirect processed data and results (used to check the main test
+# end to end on fake data without touching the real files).
+DATA_PROCESSED = Path(os.environ.get("PM_PROCESSED", ROOT / "data" / "processed"))
+RESULTS = Path(os.environ.get("PM_RESULTS", ROOT / "results"))
 
 KALSHI_BASE = "https://api.elections.kalshi.com/trade-api/v2"
 ALFRED_DATES_URL = "https://alfred.stlouisfed.org/release/downloaddates?rid={rid}&ff=txt"

@@ -37,6 +37,7 @@ import statsmodels.api as sm
 from scipy import stats
 from statsmodels.stats.multitest import multipletests
 
+from src.config import period_of
 from src.moves import HORIZONS
 
 BANDS = [0, 1, 2, 3, np.inf]
@@ -182,7 +183,7 @@ def leave_one_out(df: pd.DataFrame, k: int, endpoint: str = "60", weighted: bool
 
 
 def fit_combined(df: pd.DataFrame, horizons: tuple[int, ...] = (1, 2, 5), endpoint: str = "60",
-                 weighted: bool = True) -> dict:
+                 weighted: bool = True, raw: bool = False) -> dict:
     """One gamma for the early minutes together: the rows of horizons 1, 2 and 5 are stacked,
     each (release, horizon) and (rank, horizon) gets its own slope, and one common gamma
     measures how much less of the move a strike has finished per step of distance, averaged
@@ -190,7 +191,7 @@ def fit_combined(df: pd.DataFrame, horizons: tuple[int, ...] = (1, 2, 5), endpoi
     noise. Clustering by release covers the same strike appearing at several horizons."""
     parts = []
     for k in horizons:
-        d = prepare(df, k, endpoint)
+        d = prepare(df, k, endpoint, raw)
         d["release_id"] = d.release_id.astype(str)
         d["cell"] = d.release_id + f"@{k}"
         d["rank_k"] = d.meeting_rank.astype(str) + f"@{k}"
@@ -208,6 +209,40 @@ def fit_combined(df: pd.DataFrame, horizons: tuple[int, ...] = (1, 2, 5), endpoi
             "t": float(res.tvalues["gamma"]),
             "p_one_sided": float(stats.t.cdf(res.tvalues["gamma"], n_rel - 1)),
             "n": len(d), "n_releases": n_rel}
+
+
+def _toward_floor(m: pd.DataFrame) -> pd.Series:
+    """Eventual move heads toward the nearer bound (0 or $1)."""
+    return ((m.m0 < 0.5) & (m.dinf_60 < 0)) | ((m.m0 >= 0.5) & (m.dinf_60 > 0))
+
+
+# T2 (combined completion) in every form the analysis plan reports: (row filter, fit options).
+# Computed identically on the real data and in each simulation run, so every form has its own
+# equal-speed benchmark.
+COMB_VARIANTS = {
+    "main": (None, {}),
+    "unweighted": (None, {"weighted": False}),
+    "raw": (None, {"raw": True}),
+    "end30": (None, {"endpoint": "30"}),
+    "end120": (None, {"endpoint": "120"}),
+    "sample_b": (lambda m: m.in_sample_b, {}),
+    "early": (lambda m: m.release_id.map(period_of) == "early", {}),
+    "late": (lambda m: m.release_id.map(period_of) == "late", {}),
+    "cpi_nfp": (lambda m: m.type.isin(["CPI", "NFP"]), {}),
+    "other": (lambda m: ~m.type.isin(["CPI", "NFP"]), {}),
+    "toward_floor": (_toward_floor, {}),
+    "away_floor": (lambda m: ~_toward_floor(m) & m.dinf_60.ne(0), {}),
+}
+
+
+def comb_variants(mv: pd.DataFrame, names: list[str] | None = None) -> dict:
+    """{name: fit_combined result} for each T2 variant."""
+    out = {}
+    for name in names or COMB_VARIANTS:
+        rows, opts = COMB_VARIANTS[name]
+        d = mv if rows is None else mv[rows(mv).to_numpy()]
+        out[name] = fit_combined(d, **opts)
+    return out
 
 
 def holm(pvalues: list[float]) -> np.ndarray:
