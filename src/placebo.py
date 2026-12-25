@@ -5,7 +5,7 @@ For each real release, pick the nearest day with the same weekday before it and 
 holiday. Matching the weekday and staying close in time keeps the same Fed meetings and
 similar market conditions, so the only intended difference is the absence of news.
 
-Excluded release types (ALFRED ids): CPI and jobs reports, the contaminating releases in
+Excluded release types (ALFRED ids): the six major releases and the minor ones in
 release_calendar, plus other 8:30 reports: housing starts (27), trade balance (51), durable
 goods / factory orders (95), employment cost index (11), productivity (47), Empire State
 survey (321), Philadelphia Fed survey (351). Thursdays always carry jobless claims, so they
@@ -13,7 +13,8 @@ are never quiet. The Oct 1 - Nov 14, 2025 government shutdown (official releases
 including claims) is excluded as an abnormal market environment, not a quiet one.
 
 Output: data/processed/placebo_days.csv with the columns of releases.csv
-(release_id = PL-<type>-<date>, type = the matched release's type) plus matched_release.
+(release_id = PL-<date>, type = the matched news day's type; a quiet day near several news
+days appears once) plus matched_release.
 Run the usual pipeline on it with --placebo:
     python -m src.placebo
     python -m src.bulk_pull --placebo
@@ -62,7 +63,7 @@ def choose(releases: pd.DataFrame, quiet: pd.DatetimeIndex, max_gap: int = MAX_G
                 d = d0 + pd.Timedelta(days=7 * weeks * direction)
                 if d in quiet_set:
                     et = pd.Timestamp(f"{d:%Y-%m-%d} 08:30").tz_localize(ET)
-                    rows.append({"release_id": f"PL-{rel.type}-{d:%Y-%m-%d}", "type": rel.type,
+                    rows.append({"release_id": f"PL-{d:%Y-%m-%d}", "type": rel.type,
                                  "date": f"{d:%Y-%m-%d}", "datetime_et": et.isoformat(),
                                  "datetime_utc": et.tz_convert("UTC").isoformat(),
                                  "weekday": et.day_name(), "contaminated": False, "same_morning": "",
@@ -70,6 +71,7 @@ def choose(releases: pd.DataFrame, quiet: pd.DatetimeIndex, max_gap: int = MAX_G
                     break
     cols = ["release_id", "type", "date", "datetime_et", "datetime_utc", "weekday", "contaminated",
             "same_morning", "matched_release"]
+    # A quiet day near two news days is kept once (matched to the first).
     out = pd.DataFrame(rows, columns=cols)
     return out.drop_duplicates("release_id").sort_values("date").reset_index(drop=True)
 

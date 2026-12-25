@@ -1,0 +1,9 @@
+world,behind_at_minute_1,n_runs,power_gamma_1,power_gamma_2,power_gamma_comb,power_gamma_comb_unweighted,power_hr_steps,power_hr_steps_x_news
+quote,0.0,100,0.05,0.05,0.05,0.05,0.05,0.05
+quote,0.1,100,0.19,0.1,0.15,0.04,0.75,0.41
+quote,0.25,100,0.11,0.2,0.26,0.1,1.0,0.92
+quote,0.5,100,0.42,0.45,0.7,0.22,1.0,0.99
+value,0.0,100,0.05,0.05,0.05,0.05,0.05,0.05
+value,0.1,100,0.19,0.14,0.18,0.06,0.05,0.03
+value,0.25,100,0.53,0.41,0.39,0.1,0.1,0.08
+value,0.5,100,0.95,0.91,0.81,0.24,0.23,0.2

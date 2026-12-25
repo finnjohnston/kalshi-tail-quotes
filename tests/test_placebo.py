@@ -20,7 +20,7 @@ def test_choose_nearest_same_weekday_before_and_after():
     days = choose(rel, q)
     assert days.date.tolist() == ["2024-06-26", "2024-07-17"]       # skips the busy Wednesday
     assert (days.weekday == "Wednesday").all() and (days.matched_release == "CPI-2024-07-10").all()
-    assert days.release_id.tolist() == ["PL-CPI-2024-06-26", "PL-CPI-2024-07-17"]
+    assert days.release_id.tolist() == ["PL-2024-06-26", "PL-2024-07-17"]
     assert days.datetime_utc.str.endswith("12:30:00+00:00").all()  # 8:30 ET in summer
 
 

@@ -16,6 +16,16 @@ SAMPLE_START = "2021-06-01"
 FED_SERIES = ["KXFED"]  # the KXFED events listing also returns the legacy FED-* events
 
 
+# Split for estimating drift variance (and a possible time-split replication): the 2022-23
+# hiking cycle and everything before it vs 2024 onward.
+PERIOD_SPLIT = "2024-01-01"
+
+
+def period_of(date_or_id: str) -> str:
+    """'early' or 'late' from a date or an id ending in YYYY-MM-DD (release or placebo id)."""
+    return "early" if str(date_or_id)[-10:] < PERIOD_SPLIT else "late"
+
+
 def processed(name: str, placebo: bool = False) -> Path:
     """Path of a processed file; placebo runs use the same names with a placebo_ prefix."""
     return DATA_PROCESSED / (f"placebo_{name}" if placebo else name)

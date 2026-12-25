@@ -27,16 +27,17 @@ Last updated 2026-12-22. Deadline about 2027-01-21.
 
 | # | Step | Status |
 |---|---|---|
-| 1 | Release calendar (CPI, jobs reports, contaminating releases) | Done |
+| 1 | Release calendar: 8:30 news days with any of six major releases (CPI, jobs, PCE, PPI, retail sales, GDP), 373 days | Done (switched from CPI + jobs on 2026-12-24 after the power analysis) |
 | 2 | Market map (every KXFED meeting and strike) | Done |
 | 3 | Download 1-minute and hourly quotes | Done |
 | 4 | Clean into one minute-by-minute panel | Done (narrow one-sided quotes usable; 1¢/99¢ = empty book) |
 | 5 | Strike sample, implied distribution, central/tail labels | Done (Option A sample) |
 | 6 | Compute moves: m₀, Δ(k), Δ^∞ (three endpoints), completion ratios, spread rule, age-adjusted variances, time to first update | Done (`src/moves.py`, `src/weights.py`, `src/first_update.py`) |
-| 6b | Estimators: `src/completion.py`, `src/survival.py`, verified on fake data with known answers (incl. noise-only data, where the naive regression shows a fake lag of −0.07 at p < 0.001 and the correction returns ≈ 0) | Done |
-| 6c | Equal-speed simulation (a) and (b) | Not started |
-| 7 | **Pre-registration commit**, then the main test on CPI + equal-speed simulation + placebo | Not started — go/no-go point |
-| 8 | Replication on jobs reports, unchanged | Not started |
+| 6b | Estimators: `src/completion.py` (incl. combined minutes 1–5 test; fitted via Frisch–Waugh–Lovell), `src/survival.py` (stratified by day: Cox, log-rank, Cox vs quiet days), verified on fake data. Errors-in-variables correction dropped (assumes independent quote errors; over-corrects) | Done |
+| 6c | Equal-speed simulation (a), (b), (q): `src/simulation.py`, verified on fake data | Done (not yet run for results) |
+| 6d | Power analysis (`src/power.py`, `results/power_summary.csv`): Cox vs quiet days catches a 25% late-quote lag 92% of the time; combined completion catches a 50% slow-value lag 81%. Chosen design: two co-primary tests with Holm; full-sample main test + pre-registered consistency checks (option B) | Done |
+| 7 | **Pre-registration commit**, then the main test on all news days + equal-speed simulation + quiet days | Not started — go/no-go point |
+| 8 | Consistency checks (2021–23 vs 2024–26; CPI + jobs vs other releases); replication on post-2026 releases as a follow-up | Not started |
 | 9 | Supporting tests (forecasting, liquidity, trading) | Not started |
 | 10 | Robustness checks and write-up | Not started |
 
@@ -86,9 +87,10 @@ For each horizon k, pooling in-sample strikes s and releases e:
 - **Tradability:** for quotes left unchanged after the release, check `/historical/trades` for trades at the stale price and their size. Order-book depth isn't observable (limitation).
 
 ## 2.6 Equal-speed simulation (required)
-1. Per release, keep each strike's observed Δ^∞ and impose one common adjustment path on all strikes: the central strikes' measured completion path β(k).
-2. Pass it through the real frictions: 1¢ ticks, each strike's actual spreads, actual quote-update times, and the floor.
-3. Run both measures on the simulated panel many times. The distribution of γ̂(k) and of the hazard ratio under equal speed is the benchmark; report the real estimates against it.
+1. **True value:** each strike keeps its real m₀ and Δ^∞ and moves along one **common path** c(k): the central strikes' (|d| < 1 step) weighted completion at k = 1, 2, 5, 10, 30, joined by straight lines from (0, 0) to (50, 1), then 1.
+2. **Frictions:** each minute uses the strike's real spread (whole cents); the true value sits at a random spot inside the spread, fixed per strike (bid = v − U·spread, U ~ Uniform(0,1)); bid rounded to the cent; bid ≥ 0, ask ≤ $1 (floor → one-sided quotes near 0).
+3. **Two versions:** (a) frictions only — the quote follows the value every minute; (b) frictions + real update times — the quote may change only in minutes when the real quote changed. Version (a) is the benchmark for the claim; (b) shows how much of any lag is quotes not being touched.
+4. **Same pipeline and estimators** on each simulated panel (spread rule, moves, weights, first update; γ(k), corrected γ at k = 1, 2, Cox hazard ratio, Cox vs placebo). 500 runs per version, seeds 0 (a) and 1 (b). Output: `results/simulation_<type>.parquet` and the path used.
 
 ## 2.7 Placebo
 The same estimators at 8:30 ET on days with no release: shows the baseline update rate and pattern with no news.

@@ -8,7 +8,7 @@ update more slowly than those of central strikes?
 discovery sample; jobs reports (NFP) are an untouched replication sample.
 Full spec: [`notes/research-spec.md`](notes/research-spec.md).
 
-*Status: data pipeline, strike sample and per-strike moves done; the main test is next.*
+*Status: data, estimators, simulation and power analysis done (six major 8:30 releases); the pre-registration is next.*
 
 ## Reproduce
 
@@ -46,6 +46,8 @@ src/weights.py           precision of each price: spread noise + staleness (drif
 src/first_update.py      time to first quote change after the release, with censoring
 src/placebo.py           quiet days (no 8:30 news) matched to each release by weekday and date
 src/completion.py        measure 1: completion regression (per-release slopes, distance term, weights, clustering, Holm, bands, leave-one-out, errors-in-variables correction)
+src/simulation.py        equal-speed simulation: common completion path + real spreads, ticks, floor; (b) real update times; (q) simulated quote refresh times
+src/power.py             power analysis: slow-value and late-quote fake lags, every candidate test (`python -m src.power`, ~40 min, 3 workers on 8 GB)
 src/survival.py          measure 2: time to first update (Kaplan-Meier, log-rank, Cox with liquidity controls, Cox vs placebo, proportional-hazards check)
 src/http.py              throttled GET with retries
 tests/                   one test file per module

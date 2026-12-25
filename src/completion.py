@@ -20,9 +20,14 @@ Standard errors clustered by release; p-values one-sided (H: gamma < 0), Holm-ad
 horizons by `run_horizons`.
 
 Also here: distance-band slopes (no straight-line assumption), weight shares by band, the
-effective number of releases, leave-one-release-out, and an errors-in-variables correction
-that uses the known measurement variances (noise in dinf shrinks small movers' completion
-and so pushes gamma negative; the correction removes that, with release-bootstrap SEs).
+effective number of releases, leave-one-release-out, and `fit_combined`: one gamma for
+minutes 1, 2 and 5 together.
+
+Noise in the eventual move shrinks small movers' measured completion and so pushes gamma
+negative even under equal speed. That is handled by comparing with the equal-speed
+simulation (src/simulation.py), which contains the same noise. (An errors-in-variables
+correction was tried and dropped: it assumes quote errors are independent over time, but
+they persist and largely cancel in moves, so it over-corrects.)
 """
 from __future__ import annotations
 
@@ -75,10 +80,44 @@ def design(d: pd.DataFrame, distance: str = "linear", per_release: bool = True) 
     return pd.DataFrame(cols, index=d.index)
 
 
-def _fit(d: pd.DataFrame, X: pd.DataFrame, weighted: bool):
-    w = d.w if weighted else np.ones(len(d))
+class _Fit:
+    """params (all columns), bse and tvalues (non-beta columns; betas NaN)."""
+    def __init__(self, params: pd.Series, bse: pd.Series):
+        self.params, self.bse, self.tvalues = params, bse, params / bse
+
+
+def _fit(d: pd.DataFrame, X: pd.DataFrame, weighted: bool) -> _Fit:
+    """WLS with SEs clustered by release, via Frisch-Waugh-Lovell.
+
+    The beta columns are x times a cell indicator (one slope per release, or per release and
+    horizon). Instead of putting hundreds of them in one big regression (whose SVD can fail to
+    converge), each other column and y is replaced by its residual from a weighted
+    through-origin regression on x within its cell. The small regression on those residuals
+    gives exactly the same coefficients and residuals (FWL theorem). Cells sit inside release
+    clusters, so the cluster small-sample correction counts only the small regression's
+    columns (Cameron & Miller 2015). The betas are recovered afterwards.
+    """
+    w = np.asarray(d.w if weighted else np.ones(len(d)), float)
+    beta_cols = [c for c in X.columns if c.startswith("beta")]
+    other = [c for c in X.columns if c not in beta_cols]
+    cell = (X[beta_cols].to_numpy() != 0).argmax(axis=1)
+    x = d.x.to_numpy(float)
+    sxx = np.bincount(cell, w * x * x)
+
+    def resid(v: np.ndarray) -> np.ndarray:
+        slope = np.bincount(cell, w * x * v, minlength=len(sxx)) / sxx
+        return v - x * slope[cell]
+
+    y_t = resid(d.y.to_numpy(float))
+    Z = X[other].to_numpy(float)
+    Z_t = np.column_stack([resid(Z[:, j]) for j in range(Z.shape[1])])
     groups = pd.factorize(d.release_id)[0]
-    return sm.WLS(d.y, X, weights=w).fit(cov_type="cluster", cov_kwds={"groups": groups})
+    res = sm.WLS(y_t, Z_t, weights=w).fit(cov_type="cluster", cov_kwds={"groups": groups})
+    theta = pd.Series(res.params, index=other)
+    beta = np.bincount(cell, w * x * (d.y.to_numpy(float) - Z @ theta.to_numpy()), minlength=len(sxx)) / sxx
+    params = pd.concat([pd.Series(beta[: len(beta_cols)], index=beta_cols), theta])
+    bse = pd.concat([pd.Series(np.nan, index=beta_cols), pd.Series(res.bse, index=other)])
+    return _Fit(params, bse)
 
 
 def release_shares(d: pd.DataFrame, weighted: bool = True) -> pd.Series:
@@ -142,40 +181,33 @@ def leave_one_out(df: pd.DataFrame, k: int, endpoint: str = "60", weighted: bool
     return pd.DataFrame(out)
 
 
-def corrected_gamma(df: pd.DataFrame, k: int, endpoint: str = "60", n_boot: int = 200,
-                    seed: int = 0) -> dict:
-    """Errors-in-variables correction of gamma using the known measurement variances.
-
-    Each regressor row is x_i * z_i with x_i the observed eventual move. If x_i = x*_i + u_i with
-    Var(u_i) = var_x, then E[X'WX] = X*'WX* + sum w_i var_x z_i z_i'. The move d_k shares the m0
-    error with x (and, when the quote did not change between k and the endpoint, the whole
-    error), so E[X'Wy] = X*'Wy* + sum w_i c_i z_i with c_i the error covariance. Subtracting
-    both sums gives a consistent estimate. SEs from a bootstrap over releases.
-    """
-    d = prepare(df, k, endpoint)
-    same = (d.y - d.x).abs() < 1e-12
-    d["c"] = d.var_m0 + np.where(same, d.var_y - d.var_m0, 0.0)
-
-    def estimate(dd: pd.DataFrame) -> float:
-        X = design(dd, "linear")
-        Z = X.div(dd.x, axis=0).to_numpy()
-        Xn, w = X.to_numpy(), dd.w.to_numpy()
-        A = Xn.T @ (w[:, None] * Xn) - Z.T @ ((w * dd.var_x.to_numpy())[:, None] * Z)
-        b = Xn.T @ (w * dd.y.to_numpy()) - Z.T @ (w * dd.c.to_numpy())
-        coef = np.linalg.lstsq(A, b, rcond=None)[0]
-        return float(coef[list(X.columns).index("gamma")])
-
-    point = estimate(d)
-    rng = np.random.default_rng(seed)
-    rels = d.release_id.unique()
-    boots = []
-    for _ in range(n_boot):
-        pick = rng.choice(rels, size=len(rels), replace=True)
-        parts = [d[d.release_id == e].assign(release_id=f"{e}#{i}") for i, e in enumerate(pick)]
-        boots.append(estimate(pd.concat(parts)))
-    se = float(np.std(boots, ddof=1))
-    return {"k": k, "gamma_corrected": point, "se_boot": se,
-            "p_one_sided": float(stats.norm.cdf(point / se)) if se > 0 else np.nan}
+def fit_combined(df: pd.DataFrame, horizons: tuple[int, ...] = (1, 2, 5), endpoint: str = "60",
+                 weighted: bool = True) -> dict:
+    """One gamma for the early minutes together: the rows of horizons 1, 2 and 5 are stacked,
+    each (release, horizon) and (rank, horizon) gets its own slope, and one common gamma
+    measures how much less of the move a strike has finished per step of distance, averaged
+    over those minutes. One test instead of several, so no multiple-testing penalty and less
+    noise. Clustering by release covers the same strike appearing at several horizons."""
+    parts = []
+    for k in horizons:
+        d = prepare(df, k, endpoint)
+        d["release_id"] = d.release_id.astype(str)
+        d["cell"] = d.release_id + f"@{k}"
+        d["rank_k"] = d.meeting_rank.astype(str) + f"@{k}"
+        parts.append(d)
+    d = pd.concat(parts, ignore_index=True)
+    cols = {f"beta[{c}]": d.x * (d.cell == c) for c in sorted(d.cell.unique())}
+    for rk in sorted(d.rank_k.unique()):
+        if not rk.startswith("1@"):
+            cols[f"rank[{rk}]"] = d.x * (d.rank_k == rk)
+    cols["gamma"] = d.x * d.steps
+    X = pd.DataFrame(cols, index=d.index)
+    res = _fit(d, X, weighted)
+    n_rel = d.release_id.nunique()
+    return {"horizons": horizons, "gamma": float(res.params["gamma"]), "se": float(res.bse["gamma"]),
+            "t": float(res.tvalues["gamma"]),
+            "p_one_sided": float(stats.t.cdf(res.tvalues["gamma"], n_rel - 1)),
+            "n": len(d), "n_releases": n_rel}
 
 
 def holm(pvalues: list[float]) -> np.ndarray:

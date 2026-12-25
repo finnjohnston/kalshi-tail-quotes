@@ -71,3 +71,34 @@ def test_ph_split_returns_both_windows():
     s = ph_split(fake(hr_steps=0.7))
     assert list(s.window) == ["1-10", "11-120"]
     assert (s.hazard_ratio < 1).all()
+
+
+def test_stratified_cox_is_not_fooled_by_days_with_different_news_size():
+    # Equal speed within each day, but big-news days (fast for everyone) happen to have only
+    # central strikes: pooled Cox invents a tail lag, stratified Cox does not.
+    rng = np.random.default_rng(4)
+    parts = []
+    for e in range(120):
+        big = e % 2 == 0
+        d = fake(n_rel=1, per_rel=12, base_rate=0.2 if big else 0.02, hr_steps=1.0, seed=e, prefix=f"D{e}-")
+        d["steps"] = rng.uniform(0, 1.5, len(d)) if big else rng.uniform(1.5, 4, len(d))
+        parts.append(d)
+    df = pd.concat(parts, ignore_index=True)
+    assert fit_cox(df, stratified=False).loc["steps", "hazard_ratio"] < 0.7
+    r = fit_cox(df).loc["steps"]
+    assert r.hazard_ratio == pytest.approx(1.0, abs=3 * r.se)
+
+
+def test_stratified_logrank_is_not_fooled_by_days_with_different_news_size():
+    # Equal speed within each day; big-news days are mostly central, dull days mostly tail.
+    rng = np.random.default_rng(7)
+    parts = []
+    for e in range(150):
+        big = e % 2 == 0
+        d = fake(n_rel=1, per_rel=12, base_rate=0.2 if big else 0.02, seed=100 + e, prefix=f"D{e}-")
+        tail = rng.uniform(size=len(d)) < (0.2 if big else 0.8)
+        d["label"] = np.where(tail, "tail", "central")
+        parts.append(d)
+    df = pd.concat(parts, ignore_index=True)
+    assert logrank(df, "label", stratified=False)["p"] < 0.001
+    assert logrank(df, "label")["p"] > 0.01

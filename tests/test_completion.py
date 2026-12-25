@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.completion import (corrected_gamma, effective_releases, fit_bands, fit_completion,
+from src.completion import (effective_releases, fit_bands, fit_combined, fit_completion,
                             leave_one_out, prepare, run_horizons, weight_shares)
 
 
@@ -56,13 +56,26 @@ def test_per_release_beta_removes_lag_from_mixing_releases():
     assert abs(within["gamma"]) < 0.01                    # gone when comparing within releases
 
 
-def test_noise_in_eventual_move_fakes_a_lag_and_correction_removes_it():
-    # Equal speed, but the endpoint is noisy relative to small tail moves (attenuation).
+def test_noise_in_eventual_move_fakes_a_lag():
+    # Equal speed, but the endpoint is noisy relative to small tail moves (attenuation): the
+    # reason every real estimate is compared with the equal-speed simulation.
     df = fake(n_rel=80, gamma=0.0, v_end=0.01**2, v_k=0.005**2, v_m0=1e-6, seed=3)
-    naive = fit_completion(df, k=1)
-    fixed = corrected_gamma(df, k=1, n_boot=50)
-    assert naive["gamma"] < -0.03                         # noise alone looks like a lag
-    assert abs(fixed["gamma_corrected"]) < abs(naive["gamma"]) / 2
+    assert fit_completion(df, k=1)["gamma"] < -0.03
+
+
+def test_combined_recovers_lag_and_is_sharper_than_one_minute():
+    # independent minute noise at each horizon, so stacking horizons adds information
+    rng = np.random.default_rng(5)
+    df = fake(n_rel=60, gamma=-0.1, v_k=0.003**2, seed=5)
+    for k in (2, 5):
+        df[f"d_{k}"] = df.d_1 + rng.normal(0, 0.003, len(df))
+        df[f"var_d_{k}"] = df.var_d_1 + 0.003**2
+    c = fit_combined(df)
+    one = fit_completion(df, k=1)
+    assert c["gamma"] == pytest.approx(-0.1, abs=3 * c["se"]) and c["p_one_sided"] < 0.01
+    assert c["se"] < one["se"]
+    null = fake(n_rel=60, gamma=0.0, seed=6)
+    assert abs(fit_combined(null)["gamma"]) < 0.02
 
 
 def test_bands_follow_the_true_line():

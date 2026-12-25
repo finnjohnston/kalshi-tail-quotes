@@ -27,7 +27,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from src.config import placebo_flag, processed
+from src.config import period_of, placebo_flag, processed
 from src.first_update import first_update
 from src.strike_labels import PRE_WINDOW
 from src.weights import add_variances, change_events, estimate_sigma2
@@ -121,13 +121,15 @@ def main() -> None:
                      "pre_spread", "pre_updates", "pre_volume"]], on=KEYS)
 
     # Drift variance is pooled over main-sample strikes by price level (not by label), and
-    # estimated separately per release type so CPI weights never use jobs-report data and the
-    # replication stays independent.
-    parts, sigma2_by_type = [], {}
-    for typ, mv in moves.groupby("type"):
-        main_keys = keep.loc[keep.in_sample & (keep.type == typ), KEYS]
-        sigma2_by_type[typ] = estimate_sigma2(change_events(p.merge(main_keys, on=KEYS)))
-        parts.append(add_variances(mv, p.merge(mv[KEYS], on=KEYS), sigma2_by_type[typ], HORIZONS, ENDPOINTS))
+    # estimated separately per period (before 2024 / from 2024), so one half's weights never
+    # use the other half's data and a time-split replication stays independent.
+    moves["period"] = moves.release_id.map(period_of)
+    keyed = keep[KEYS].assign(period=keep.release_id.map(period_of), main=keep.in_sample.to_numpy())
+    parts, sigma2_by_period = [], {}
+    for per, mv in moves.groupby("period"):
+        main_keys = keyed.loc[keyed.main & (keyed.period == per), KEYS]
+        sigma2_by_period[per] = estimate_sigma2(change_events(p.merge(main_keys, on=KEYS)))
+        parts.append(add_variances(mv, p.merge(mv[KEYS], on=KEYS), sigma2_by_period[per], HORIZONS, ENDPOINTS))
     moves = pd.concat(parts, ignore_index=True)
     out = processed("moves.parquet", placebo)
     moves.to_parquet(out, index=False)
@@ -139,9 +141,8 @@ def main() -> None:
     for name in ENDPOINTS:
         moved = (main_s[f"dinf_{name}"].abs() >= 0.02).mean()
         print(f"eventual move ({name} min) of 2c or more: {moved:.1%} of main-sample strikes")
-    print("CPI drift variance per minute, as SD in cents:",
-          {b: round(float(np.sqrt(v)) * 100, 2) for b, v in sigma2_by_type["CPI"].items()},
-          "(jobs-report weights use jobs-report data only; not shown before the replication)")
+    print("early-period drift variance per minute, as SD in cents:",
+          {b: round(float(np.sqrt(v)) * 100, 2) for b, v in sigma2_by_period["early"].items()})
     print(f"quote changed within 120 min: {main_s.event.mean():.1%} (clean mid: {main_s.event_clean.mean():.1%}); "
           f"the rest are censored at 120")
     print("validation:", "OK" if not (pr := validate(moves)) else pr)
