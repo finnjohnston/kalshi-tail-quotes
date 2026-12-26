@@ -1,4 +1,4 @@
-# Do tail strikes lag? How fast macro news reaches each strike of Kalshi's Fed-rate markets
+# Macroeconomic News and Tail-Strike Update Speed in Kalshi’s Fed-Rate Markets
 
 **Question.** When major U.S. economic data comes out at 8:30 a.m. ET, do the tradable quotes
 of *tail* strikes in Kalshi's Fed-rate markets ("will the rate be above X% after meeting M?")
