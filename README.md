@@ -9,6 +9,8 @@ every day, news or not. After a release, news speeds up tail quotes by about the
 proportion as central quotes. We can rule out a 3-step tail getting less than about 70% of
 the center's news boost.
 
+**Full paper:** [paper.pdf](paper.pdf)
+
 ![Share of quotes changed by minute after 8:30, central vs tail, news vs quiet days](results/figures/update_curves.png)
 
 ![Gap in share of the move completed per Fed step, vs the equal-speed benchmark, by minute](results/figures/completion_gap.png)
@@ -34,9 +36,9 @@ days vs the other releases) shows a significant lag. Tables: [`results/main_test
   with quiet days, so everyday thinness cancels out. The secondary test is measured against a
   simulation in which every strike moves at the same speed through the real frictions.
 - **Plan fixed before looking.** Tests, significance rule (one-sided p < 0.05), robustness
-  and consistency checks were written into the spec and frozen in commit `329ed02` before any
+  and consistency checks were written down and frozen in commit `329ed02` before any
   tail-vs-central comparison was run on real data. One later fix (a Cox optimizer fallback
-  for one subgroup; headline unchanged) is logged in the spec.
+  for one subgroup; headline unchanged) was logged in the plan in commit `d2d3803`.
 - **Power checked first.** Fake worlds with known lags, built from the real spreads and move
   sizes, showed CPI alone was too weak; the event set was widened to six releases. The
   primary test detects a late-quote lag of roughly 25–30% (3-step tail vs center) with 80%
@@ -48,7 +50,8 @@ days vs the other releases) shows a significant lag. Tables: [`results/main_test
 update. One-minute data cannot see sub-minute speed. Order-book depth isn't observed. The
 power analysis rests on placeholder speeds.
 
-Full plan, methods and related work: [`notes/research-spec.md`](notes/research-spec.md).
+Full methods and related work: [paper.pdf](paper.pdf). The original analysis plan is
+`notes/research-spec.md` as of commit `329ed02` (`git show 329ed02:notes/research-spec.md`).
 
 ## Reproduce
 
@@ -94,5 +97,5 @@ src/power.py             power analysis with fake lags
 src/main_test.py         the main test: everything in the analysis plan, one run
 src/figures.py           README / write-up figures
 tests/                   one test file per module
-notes/research-spec.md   plan, methods, checks, related work, data facts
+paper.pdf                the write-up
 ```

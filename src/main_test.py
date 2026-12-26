@@ -1,4 +1,4 @@
-"""The main test: everything in the analysis plan (notes/research-spec.md Part 1), run once.
+"""The main test: everything in the analysis plan (frozen in commit 329ed02), run once.
 
 Needs results/simulation.parquet from `python -m src.simulation` (the equal-speed benchmark).
 Writes results/main_test/ :
