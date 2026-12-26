@@ -52,7 +52,7 @@ def update_curves(out=None) -> None:
     ax.tick_params(colors=TEXT_2, labelsize=8.5)
     ax.legend(loc="upper left", frameon=False, fontsize=8.5, labelcolor=TEXT)
     fig.text(0.01, 0.01, "Share of strikes whose bid or ask has changed (1 - Kaplan-Meier). "
-             "323 news days, 257 quiet days; central < 1 Fed step from the expected rate, tail >= 2.",
+             "323 news days, 236 quiet days; central < 1 Fed step from the expected rate, tail >= 2.",
              fontsize=7, color=TEXT_2)
     fig.subplots_adjust(left=0.08, right=0.77, top=0.9, bottom=0.16)
     out = out or RESULTS / "figures" / "update_curves.png"

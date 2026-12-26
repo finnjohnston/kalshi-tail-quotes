@@ -15,7 +15,7 @@ Last updated 2026-12-25. Deadline about 2027-01-21.
 
 **Quotes, not beliefs.** We only see the prices people will trade at, never what they believe. So the claim is about quotes. Stale quotes, the price floor and market makers stepping away are then part of *how* a lag happens, not alternative explanations. Whether beliefs also update slowly is left as an open question.
 
-**Data and scope.** Kalshi KXFED threshold contracts ("will the upper bound be above s% after meeting M?"), next 3 meetings per news day, 1-minute bid/ask from 8:00 to 10:30 ET. Events: 8:30 mornings with any of CPI, jobs, PCE, PPI, retail sales, GDP (323 usable days); quiet days with no 8:30 news as the comparison (257).
+**Data and scope.** Kalshi KXFED threshold contracts ("will the upper bound be above s% after meeting M?"), next 3 meetings per news day, 1-minute bid/ask from 8:00 to 10:30 ET. Events: 8:30 mornings with any of CPI, jobs, PCE, PPI, retail sales, GDP (323 usable days); quiet days with no 8:30 news as the comparison (236 usable).
 
 **Analysis plan — decided before the main test.** Fixed before any tail-vs-central comparison on real data; after the main test is run, nothing here changes (any change is logged at the end of this block with its reason).
 
@@ -107,7 +107,7 @@ For each horizon k, pooling in-sample strikes s and releases e:
 The same estimators at 8:30 ET on days with no release: shows the baseline update rate and pattern with no news.
 - **Days (`src/placebo.py`):** for each release, the nearest same-weekday day before and after (within 3 weeks) with no 8:30 report of any tracked kind (CPI, jobs, retail sales, PPI, GDP, PCE, jobless claims, import prices, housing starts, trade, durable goods, employment cost index, productivity, Empire State, Philly Fed), not a federal holiday, never a Thursday (claims), outside the Oct 1 – Nov 14, 2025 shutdown. Result: 267 days (Tue/Wed/Fri, a few Mondays); a quiet day near two news days is kept once.
 - Same pipeline with `--placebo`; drift variance estimated from the placebo days themselves (quiet-day drift).
-- **Placebo sample:** 257 days with usable ladders, 7,770 strike-days (1,397 central, 1,308 middle, 5,065 tail). Sanity check that news matters: on quiet days 1.1% of strikes move ≥ 2¢ by +50..+59 (news days: 5.1%), quotes update in 3.3% of minutes (4.5%), and 15.9% of strikes change a quote within 120 minutes (26.6%).
+- **Placebo sample:** 236 days with usable ladders (257 with any market data), 7,770 strike-days (1,397 central, 1,308 middle, 5,065 tail). Sanity check that news matters: on quiet days 1.1% of strikes move ≥ 2¢ by +50..+59 (news days: 5.1%), quotes update in 3.3% of minutes (4.5%), and 15.9% of strikes change a quote within 120 minutes (26.6%).
 
 ---
 

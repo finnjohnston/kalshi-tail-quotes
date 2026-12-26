@@ -15,7 +15,7 @@ the center's news boost.
 
 ## Results
 
-323 news days (CPI, jobs, PCE, PPI, retail sales, GDP; 2022–2026), 257 quiet days with no
+323 news days (CPI, jobs, PCE, PPI, retail sales, GDP; 2022–2026), 236 quiet days with no
 8:30 news, 10,664 strike-days, 1-minute quotes from 8:00 to 10:30 ET.
 
 | Test | Estimate (95% CI) | One-sided p | Reading |
