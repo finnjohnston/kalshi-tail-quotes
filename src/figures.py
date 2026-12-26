@@ -1,10 +1,13 @@
-"""Figures for the README and write-up (descriptive; run after the main test).
+"""Figures for the paper and README (descriptive; run after the main test).
 
-update_curves.png: share of quotes that have changed by each minute after 8:30 (one minus the
+Paper style: no titles or footnotes on the figure itself (the caption carries them),
+LaTeX-like serif font, sized for a 6.5-inch text width, saved as 300-dpi PNG.
+
+update_curves: share of quotes that have changed by each minute after 8:30 (one minus the
 Kaplan-Meier curve), central vs tail strikes, news days vs quiet days.
-completion_gap.png: the key secondary test. Per step of distance, how much less (below 0) or
-more of its eventual move a strike has done at each minute, relative to the equal-speed
-simulation, with 95% CIs; plus the combined minutes 1-5 estimate (T2).
+completion_gap: the key secondary test. Per step of distance, the gap in the share of the
+eventual move completed at each minute, relative to the equal-speed simulation, with 95%
+CIs; plus the combined minutes 1-5 estimate (T2).
 """
 from __future__ import annotations
 
@@ -19,8 +22,38 @@ from src.config import RESULTS, processed
 from src.survival import km_table
 
 BLUE, ORANGE = "#257de0", "#f47230"          # validated categorical slots 1-2 (light surface)
-TEXT, TEXT_2, GRID = "#191919", "#666666", "#e6e6e6"
+TEXT, TEXT_2, GRID = "#191919", "#555555", "#e6e6e6"
 MINUTES = list(range(1, 121))
+WIDTH = 6.5                                    # inches: LaTeX text width with 1-inch margins
+
+plt.rcParams.update({
+    "font.family": "serif",
+    "font.serif": ["cmr10"],                   # Computer Modern, ships with matplotlib
+    "mathtext.fontset": "cm",
+    "axes.formatter.use_mathtext": True,
+    "axes.unicode_minus": False,
+    "font.size": 9,
+    "axes.labelsize": 9,
+    "xtick.labelsize": 8.5,
+    "ytick.labelsize": 8.5,
+    "axes.edgecolor": TEXT_2,
+    "axes.labelcolor": TEXT,
+    "xtick.color": TEXT_2,
+    "ytick.color": TEXT_2,
+    "axes.spines.top": False,
+    "axes.spines.right": False,
+    "savefig.bbox": "tight",
+    "savefig.pad_inches": 0.03,
+})
+
+
+def _save(fig, name: str, out_dir=None) -> None:
+    out_dir = out_dir or RESULTS / "figures"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for ext in ("png",):
+        fig.savefig(out_dir / f"{name}.{ext}", dpi=300, facecolor="white")
+    plt.close(fig)
+    print(f"wrote {out_dir / name}.png")
 
 
 def updated_share(moves: pd.DataFrame) -> pd.DataFrame:
@@ -28,80 +61,47 @@ def updated_share(moves: pd.DataFrame) -> pd.DataFrame:
     return 1 - km_table(m, "label", MINUTES)
 
 
-def update_curves(out=None) -> None:
+def update_curves(out_dir=None) -> None:
     news = updated_share(pd.read_parquet(processed("moves.parquet")))
     quiet = updated_share(pd.read_parquet(processed("moves.parquet", placebo=True)))
-    fig, ax = plt.subplots(figsize=(8, 4.6), dpi=200)
-    lines = [(news, "central", BLUE, "-", "Central, news day"), (quiet, "central", BLUE, "--", "Central, quiet day"),
-             (news, "tail", ORANGE, "-", "Tail, news day"), (quiet, "tail", ORANGE, "--", "Tail, quiet day")]
+    fig, ax = plt.subplots(figsize=(WIDTH, 3.0))
+    lines = [(news, "central", BLUE, "-", "Central, news"), (quiet, "central", BLUE, "--", "Central, quiet"),
+             (news, "tail", ORANGE, "-", "Tail, news"), (quiet, "tail", ORANGE, "--", "Tail, quiet")]
     for df, g, color, ls, label in lines:
-        ax.plot(df.index, df[g] * 100, color=color, ls=ls, lw=2, label=label)
-        ax.annotate(f"{label}  {df[g].iloc[-1]:.0%}", (df.index[-1], df[g].iloc[-1] * 100),
-                    xytext=(6, 0), textcoords="offset points", va="center", fontsize=8.5, color=TEXT)
+        ax.plot(df.index, df[g] * 100, color=color, ls=ls, lw=1.6)
+        ax.annotate(label, (df.index[-1], df[g].iloc[-1] * 100), xytext=(5, 0),
+                    textcoords="offset points", va="center", fontsize=8.5, color=TEXT)
     ax.set_xlim(0, 120)
+    ax.set_xticks([0, 10, 30, 60, 90, 120])
     ax.set_ylim(0, 70)
-    ax.set_xlabel("Minutes after 8:30 a.m. ET", color=TEXT_2, fontsize=9)
-    ax.set_ylabel("Quotes changed (%)", color=TEXT_2, fontsize=9)
-    ax.set_title("Tail quotes change less often every day, and news lifts tails and center alike",
-                 loc="left", fontsize=10.5, color=TEXT)
-    ax.grid(axis="y", color=GRID, lw=0.8)
-    for side in ("top", "right"):
-        ax.spines[side].set_visible(False)
-    for side in ("left", "bottom"):
-        ax.spines[side].set_color(GRID)
-    ax.tick_params(colors=TEXT_2, labelsize=8.5)
-    ax.legend(loc="upper left", frameon=False, fontsize=8.5, labelcolor=TEXT)
-    fig.text(0.01, 0.01, "Share of strikes whose bid or ask has changed (1 - Kaplan-Meier). "
-             "323 news days, 236 quiet days; central < 1 Fed step from the expected rate, tail >= 2.",
-             fontsize=7, color=TEXT_2)
-    fig.subplots_adjust(left=0.08, right=0.77, top=0.9, bottom=0.16)
-    out = out or RESULTS / "figures" / "update_curves.png"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out, facecolor="white")
-    print(f"wrote {out}")
+    ax.set_xlabel("Minutes after 8:30 a.m. ET")
+    ax.set_ylabel("Quotes revised (%)")
+    ax.grid(axis="y", color=GRID, lw=0.6)
+    _save(fig, "update_curves", out_dir)
 
 
-def completion_gap(out=None) -> None:
+def completion_gap(out_dir=None) -> None:
     mt = RESULTS / "main_test"
     minutes = pd.read_csv(mt / "minutes.csv")
     t2 = pd.read_csv(mt / "primary.csv").query("test == 'T2'").iloc[0]
-    labels = ["Minutes 1-5\ncombined (T2)"] + [f"Minute {k}" for k in minutes.k]
     est = np.r_[t2.gamma_vs_benchmark, minutes.gamma_vs_benchmark] * 100
     se = np.r_[t2.se, minutes.se] * 100
-    x = np.r_[0, np.arange(2, 2 + len(minutes))]
-    fig, ax = plt.subplots(figsize=(8, 4.6), dpi=200)
-    ax.axhspan(-12, 0, color="#f4f4f4", zorder=0)
-    ax.text(6.4, -10.8, "below 0: tails have done less of their move (a lag)", ha="right",
-            fontsize=8, color=TEXT_2)
-    ax.axhline(0, color=TEXT_2, lw=1)
-    ax.axvline(1, color=GRID, lw=1)
-    for xi, e, s_, big in zip(x, est, se, [True] + [False] * len(minutes)):
-        ax.plot([xi, xi], [e - 1.96 * s_, e + 1.96 * s_], color=BLUE, lw=2, solid_capstyle="round")
-        ax.plot(xi, e, "o", color=BLUE, ms=9 if big else 7, mec="white", mew=2)
-        ax.annotate(f"{e:+.1f}", (xi, e + 1.96 * s_), xytext=(0, 5), textcoords="offset points",
-                    ha="center", fontsize=8.5, color=TEXT)
+    x = np.r_[0, np.arange(1.6, 1.6 + len(minutes))]
+    fig, ax = plt.subplots(figsize=(WIDTH, 2.8))
+    ax.axhline(0, color=TEXT_2, lw=0.8)
+    for i, (xi, e, s_) in enumerate(zip(x, est, se)):
+        color = ORANGE if i == 0 else BLUE
+        ax.plot([xi, xi], [e - 1.96 * s_, e + 1.96 * s_], color=color, lw=1.6, solid_capstyle="butt")
+        ax.plot(xi, e, "s" if i == 0 else "o", color=color, ms=6, mec="white", mew=1.2)
+    ax.axvline(0.8, color=GRID, lw=0.8)
     ax.set_xticks(x)
-    ax.set_xticklabels(labels, fontsize=8.5, color=TEXT_2)
-    ax.set_xlim(-0.8, x[-1] + 0.8)
-    ax.set_ylim(-12, 14)
-    ax.set_ylabel("Gap per Fed step vs equal-speed benchmark\n(points of the eventual move)", color=TEXT_2, fontsize=9)
-    ax.set_title("Tails do not move less of the way at first: every estimate is at or above zero",
-                 loc="left", fontsize=10.5, color=TEXT)
-    ax.grid(axis="y", color=GRID, lw=0.8)
-    for side in ("top", "right"):
-        ax.spines[side].set_visible(False)
-    for side in ("left", "bottom"):
-        ax.spines[side].set_color(GRID)
-    ax.tick_params(axis="y", colors=TEXT_2, labelsize=8.5)
-    fig.text(0.01, 0.035, "Completion regression, one slope per news day, weighted, SEs clustered by day; "
-             "benchmark = mean of 500 equal-speed simulation runs. Bars: 95% CI.", fontsize=7, color=TEXT_2)
-    fig.text(0.01, 0.008, "The positive sign is not robust: about 0 unweighted (+0.4) and in the stricter "
-             "sample (-0.3). Tail strikes carry under 1% of the regression weight.", fontsize=7, color=TEXT_2)
-    fig.subplots_adjust(left=0.11, right=0.97, top=0.9, bottom=0.2)
-    out = out or RESULTS / "figures" / "completion_gap.png"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out, facecolor="white")
-    print(f"wrote {out}")
+    ax.set_xticklabels(["1-5\n(combined)"] + [str(k) for k in minutes.k])
+    ax.set_xlim(-0.6, x[-1] + 0.6)
+    ax.set_ylim(-6, 10)
+    ax.set_xlabel("Minutes after 8:30 a.m. ET")
+    ax.set_ylabel("Gap per Fed step (pp)")
+    ax.grid(axis="y", color=GRID, lw=0.6)
+    _save(fig, "completion_gap", out_dir)
 
 
 if __name__ == "__main__":

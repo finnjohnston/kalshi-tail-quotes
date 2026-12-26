@@ -21,7 +21,7 @@ the center's news boost.
 | Test | Estimate (95% CI) | One-sided p | Reading |
 |---|---|---|---|
 | **Primary: do tail quotes react to news later?** Cox model of time to first quote change, news vs quiet days, hazard ratio of distance × news | **1.03** per Fed step (0.88–1.21) | 0.66 | No lag. A 3-step tail gets 1.11× the center's news boost (0.69–1.79) |
-| **Key secondary: do tails move less of the way at first?** Share of the eventual move done at minutes 1–5, per step, vs an equal-speed simulation | +0.033 (+0.003 to +0.064) | 0.99 | No underreaction; the opposite sign is not robust (unweighted +0.004, stricter sample −0.003) |
+| **Key secondary: do tails move less of the way at first?** Share of the eventual move done at minutes 1–5, per step, vs an equal-speed simulation | +0.033 (+0.003 to +0.064) | 0.99 | No evidence of underreaction, but imprecise: across specifications it cannot rule out a 3-step tail ~10 points behind. The positive sign is not robust (unweighted +0.004, stricter sample −0.003) |
 
 None of the six robustness checks or four consistency checks (2022–23 vs 2024–26, CPI + jobs
 days vs the other releases) shows a significant lag. Tables: [`results/main_test/`](results/main_test/).
